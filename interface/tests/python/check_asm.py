@@ -416,3 +416,30 @@ for s1, s2, order in (("Diag(Grad_w):[1;2]", "Grad_w:[1,0;0,2]", 0),
   if order == 2: A = A.full(); B = B.full()
   if (np.abs(A - B).max() > 1e-12 * max(1, np.abs(B).max())):
     print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)
+
+# Sqrtm and polar decomposition
+for mimc, mdc, v, n in ((mim, md, "w", 2), (mim3, md3, "z", 3)):
+  F = "(Id(%d)+Grad_%s/4)" % (n, v); C = "(%s'*%s)" % (F, F)
+  for s in ("Norm_sqr(Sqrtm(%s)*Sqrtm(%s)-%s)" % (C, C, C),
+            "Norm_sqr(Polar_R(F)'*Polar_R(F)-Id(n))", "sqr(Det(Polar_R(F))-1)",
+            "Norm_sqr(Polar_R(F)*Polar_U(F)-F)", "Norm_sqr(Skew(Polar_U(F)))",
+            "Norm_sqr(Sqrtm(Diag([4;9;16;25][1:n]))-Diag([2;3;4;5][1:n]))"):
+    s = s.replace("F", F).replace("Id(n)", "Id(%d)" % n).replace("[1:n]", "")
+    if n == 2: s = s.replace("[4;9;16;25]", "[4;9]").replace("[2;3;4;5]", "[2;3]")
+    else: s = s.replace("[4;9;16;25]", "[4;9;16]").replace("[2;3;4;5]", "[2;3;4]")
+    if gf.asm("generic", mimc, 0, s, -1, mdc) > 1e-24:
+      print("Wrong value of %s" % s); exit(1)
+  # Derivatives against finite differences
+  W0 = mdc.variable(v); dW = np.sin(np.arange(W0.size)); h = 1e-6
+  for s, order in (("Sqrtm(%s):[1,2,3;4,5,6;7,8,9]" % C, 1),
+                   ("Polar_R(%s):Grad_Test_%s" % (F, v), 2)):
+    if n == 2: s = s.replace("[1,2,3;4,5,6;7,8,9]", "[1,2;3,4]")
+    D = gf.asm('generic', mimc, order, s, -1, mdc)
+    I = mdc.interval_of_variable(v); I = slice(I[0], I[0] + I[1])
+    D = D.full()[I, I] @ dW if order == 2 else D[I] @ dW
+    mdc.set_variable(v, W0 + h*dW); P1 = gf.asm('generic', mimc, order-1, s, -1, mdc)
+    mdc.set_variable(v, W0 - h*dW); P2 = gf.asm('generic', mimc, order-1, s, -1, mdc)
+    mdc.set_variable(v, W0)
+    if order == 2: P1 = P1[I]; P2 = P2[I]
+    if np.abs(D - (P1 - P2) / (2*h)).max() > 1e-6 * np.abs(D).max():
+      print("Wrong derivative of %s" % s); exit(1)

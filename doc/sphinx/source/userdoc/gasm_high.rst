@@ -640,6 +640,10 @@ GWFL provides some predefined nonlinear operators. Each nonlinear operator is av
 
   - ``Logm(m)`` gives the logarithm of a square matrix ``m``.
 
+  - ``Sqrtm(m)`` gives the square root of a symmetric positive definite matrix ``m`` of size 1, 2 or 3. Its second derivative is not available.
+
+  - ``Polar_U(m)`` and ``Polar_R(m)`` give the factors of the polar decomposition ``m = Polar_R(m)*Polar_U(m)`` of an invertible matrix ``m`` of size 1, 2 or 3, where ``Polar_U(m) = Sqrtm(m'*m)`` is symmetric positive definite and ``Polar_R(m) = m*Inv(Polar_U(m))`` is orthogonal (a rotation if ``Det(m) > 0``).
+
   - ``Matrix_i2(m)`` gives the second invariant of a square matrix ``m``, defined by ``(sqr(Trace(m)) - Trace(m*m))/2``.
 
   - ``Matrix_j1(m)`` gives the modified first invariant of a square matrix defined by ``Trace(m)*pow(Det(m),-1/3)``.
@@ -695,7 +699,7 @@ Note that a macro defined at the beginning of an assembly string is only defined
 Some macros are predefined in all model and ga_workspace objects:
 
   - ``Hess(u)`` and ``Div(u)``, giving ``Hess_u`` and ``Div_u``,
-  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)``, ``Matrix_j2(m)``, ``Ball_projection(v, r)`` and ``Von_Mises_projection(m, s)`` (see :ref:`ud-gasm-high-nonlinear-op`),
+  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)``, ``Matrix_j2(m)``, ``Ball_projection(v, r)``, ``Von_Mises_projection(m, s)``, ``Polar_U(m)`` and ``Polar_R(m)`` (see :ref:`ud-gasm-high-nonlinear-op`),
   - ``Right_Cauchy_Green(F)``, ``Left_Cauchy_Green(F)``, ``Green_Lagrangian(F)`` and ``Cauchy_stress_from_PK2(sigma, Grad_u)`` (see :ref:`ud-model-nonlinear-elasticity`).
   - the potentials and second Piola-Kirchhoff tensors of the hyperelastic laws, for instance ``Saint_Venant_Kirchhoff_PK2(Grad_u, params)`` (see :ref:`ud-model-nonlinear-elasticity`).
 
