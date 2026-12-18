@@ -37,6 +37,8 @@ A specific weak form language has been developed to describe the weak formulatio
 
   - A number of operations: ``+``, ``-``, ``*``, ``/``, ``:``, ``.``, ``.*``, ``./``, ``@``, ``'``, ``Cross_product(v1,v2)``.
 
+  - Comparison and logical operators: ``<``, ``>``, ``<=``, ``>=``, ``&&``, ``||``, ``!``.
+
   - A number of linear operators: ``Trace(M)``, ``Sym(M)``, ``Skew(M)``, ...
 
   - A number of nonlinear operators: ``Norm(V)``, ``Det(M)``, ``Sym(M)``, ``Skew(M)``, ...
@@ -513,7 +515,14 @@ Unary operators
 Parentheses
 -----------
 
-Parentheses can be used in a standard way to change the order of the operations. Without parentheses, the usual priority order is used. The operations ``+`` and ``-`` have the lowest priority (with no distinction), then ``*``, ``/``, ``:``, ``.``, ``.*``, ``./``, ``@`` (with no distinction), and the highest priority is reserved for the unary operators ``-`` and ``'``.
+Parentheses can be used in a standard way to change the order of the operations. Without parentheses, the usual priority order is used. The lowest priority is the one of ``||``, then ``&&``, then the comparison operators ``<``, ``>``, ``<=``, ``>=``, then ``+`` and ``-`` (with no distinction), then ``*``, ``/``, ``:``, ``.``, ``.*``, ``./``, ``@`` (with no distinction), and the highest priority is reserved for the unary operators ``-``, ``!`` and ``'``.
+
+Comparison and logical operators
+--------------------------------
+
+The comparison operators ``a < b``, ``a > b``, ``a <= b`` and ``a >= b`` return 1 if the comparison holds and 0 otherwise. The logical operators ``a && b``, ``a || b`` and ``!a`` consider any nonzero value as true and also return 1 or 0. They apply componentwise to tensors of the same dimensions. For instance ``(u > 0)*u`` is the positive part of ``u`` and ``(Norm(v) <= r && p > 0)`` is 1 where both conditions hold. They cannot be applied to test functions.
+
+Their derivative is taken as zero (as for ``Heaviside(t)``): the derivative of an expression containing them is the derivative of the expression with the comparisons kept fixed. It is the exact derivative away from the points where the result of a comparison changes. Note that both factors of a product are evaluated: ``(t > 0)*log(t)`` gives NaN for a negative ``t``.
 
 
 Explicit vectors

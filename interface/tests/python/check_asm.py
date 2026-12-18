@@ -281,3 +281,22 @@ for s1, s2 in (("Norm_sqr(v)", "v.v"),
     if order == 2: A = A.full(); B = B.full()
     if (np.abs(A - B).max() > 1e-12 * np.abs(B).max()):
       print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)
+
+# Comparison and logical operators (thresholds avoiding integration points)
+for s1, s2 in (("(u > 1.13)*u", "pos_part(u-1.13)+1.13*Heaviside(u-1.13)"),
+               ("(u <= 1.13 || X(1) > 0.53) && !(u < 0.57)",
+                "max(Heaviside(1.13-u), Heaviside(X(1)-0.53))*Heaviside(u-0.57)"),
+               ("2*u-1 >= u*X(2)+0.01", "Heaviside(2*u-1.01-u*X(2))")):
+  A = gf.asm('generic', mim, 0, s1, -1, md)
+  B = gf.asm('generic', mim, 0, s2, -1, md)
+  if (abs(A - B) > 1e-14 * abs(B)):
+    print("Wrong value of %s" % s1); exit(1)
+A = gf.asm('generic', mim, 2, "(u > 1.13)*sqr(u)", -1, md).full()
+B = gf.asm('generic', mim, 2, "(u > 1.13)*2*Test_u*Test2_u", -1, md).full()
+if (np.abs(A - B).max() > 1e-14 * np.abs(B).max()):
+  print("Wrong derivative of a comparison"); exit(1)
+str = "(u > 1.13 && !(u >= 1.61))*u"
+res = gf.asm('expression analysis', str, mim, 0, md)
+if (abs(gf.asm('generic', mim, 0, res, -1, md)
+        - gf.asm('generic', mim, 0, str, -1, md)) > 1e-14):
+  print("Wrong printing of %s" % str); exit(1)

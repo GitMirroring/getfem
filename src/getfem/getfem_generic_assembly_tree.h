@@ -108,6 +108,13 @@ namespace getfem {
     GA_RPAR,        // ')'
     GA_LBRACKET,    // '['
     GA_RBRACKET,    // ']'
+    GA_LT,          // '<'
+    GA_GT,          // '>'
+    GA_LE,          // '<='
+    GA_GE,          // '>='
+    GA_AND,         // '&&'
+    GA_OR,          // '||'
+    GA_NOT,         // '!'
     GA_NB_TOKEN_TYPE
   };
 

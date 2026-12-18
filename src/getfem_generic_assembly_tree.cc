@@ -43,27 +43,37 @@ namespace getfem {
     ga_char_type['('] = GA_LPAR;        ga_char_type[')']  = GA_RPAR;
     ga_char_type['['] = GA_LBRACKET;    ga_char_type[']']  = GA_RBRACKET;
     ga_char_type['_'] = GA_NAME;        ga_char_type['=']  = GA_COLON_EQ;
+    ga_char_type['<'] = GA_LT;          ga_char_type['>']  = GA_GT;
+    ga_char_type['&'] = GA_AND;         ga_char_type['|']  = GA_OR;
+    ga_char_type['!'] = GA_NOT;
     for (unsigned i = 'a'; i <= 'z'; ++i)  ga_char_type[i] = GA_NAME;
     for (unsigned i = 'A'; i <= 'Z'; ++i)  ga_char_type[i] = GA_NAME;
     for (unsigned i = '0'; i <= '9'; ++i)  ga_char_type[i] = GA_SCALAR;
 
     for (unsigned i=0; i < GA_NB_TOKEN_TYPE; ++i) ga_operator_priorities[i] = 0;
-    ga_operator_priorities[GA_PLUS] = 1;
-    ga_operator_priorities[GA_MINUS] = 1;
-    ga_operator_priorities[GA_MULT] = 2;
-    ga_operator_priorities[GA_DIV] = 2;
-    ga_operator_priorities[GA_COLON] = 2;
-    ga_operator_priorities[GA_DOT] = 2;
-    ga_operator_priorities[GA_DOTMULT] = 2;
-    ga_operator_priorities[GA_DOTDIV] = 2;
-    ga_operator_priorities[GA_TMULT] = 2;
-    ga_operator_priorities[GA_QUOTE] = 3;
-    ga_operator_priorities[GA_UNARY_MINUS] = 3;
-    ga_operator_priorities[GA_SYM] = 4;
-    ga_operator_priorities[GA_SKEW] = 4;
-    ga_operator_priorities[GA_TRACE] = 4;
-    ga_operator_priorities[GA_DEVIATOR] = 4;
-    ga_operator_priorities[GA_PRINT] = 4;
+    ga_operator_priorities[GA_OR] = 1;
+    ga_operator_priorities[GA_AND] = 2;
+    ga_operator_priorities[GA_LT] = 3;
+    ga_operator_priorities[GA_GT] = 3;
+    ga_operator_priorities[GA_LE] = 3;
+    ga_operator_priorities[GA_GE] = 3;
+    ga_operator_priorities[GA_PLUS] = 4;
+    ga_operator_priorities[GA_MINUS] = 4;
+    ga_operator_priorities[GA_MULT] = 5;
+    ga_operator_priorities[GA_DIV] = 5;
+    ga_operator_priorities[GA_COLON] = 5;
+    ga_operator_priorities[GA_DOT] = 5;
+    ga_operator_priorities[GA_DOTMULT] = 5;
+    ga_operator_priorities[GA_DOTDIV] = 5;
+    ga_operator_priorities[GA_TMULT] = 5;
+    ga_operator_priorities[GA_QUOTE] = 6;
+    ga_operator_priorities[GA_UNARY_MINUS] = 6;
+    ga_operator_priorities[GA_NOT] = 6;
+    ga_operator_priorities[GA_SYM] = 7;
+    ga_operator_priorities[GA_SKEW] = 7;
+    ga_operator_priorities[GA_TRACE] = 7;
+    ga_operator_priorities[GA_DEVIATOR] = 7;
+    ga_operator_priorities[GA_PRINT] = 7;
 
     return true;
   }
@@ -158,6 +168,15 @@ namespace getfem {
       if (expr.compare(token_pos, token_length, "Print") == 0)
         return GA_PRINT;
       return type;
+    case GA_LT: case GA_GT:
+      if (pos < expr.size() && expr[pos] == '=') {
+        ++pos; ++token_length; return (type == GA_LT) ? GA_LE : GA_GE;
+      }
+      return type;
+    case GA_AND: case GA_OR: // '&&' and '||'
+      if (pos < expr.size() && expr[pos] == expr[pos-1])
+        { ++pos; ++token_length; return type; }
+      return GA_INVALID;
     case GA_COMMA:
       if (pos < expr.size() &&
           ga_char_type[unsigned(expr[pos])] == GA_COMMA) {
@@ -330,7 +349,7 @@ namespace getfem {
     GMM_ASSERT1(current_node, "internal error");
     while (current_node && current_node->parent &&
            current_node->parent->node_type == GA_NODE_OP &&
-           ga_operator_priorities[current_node->parent->op_type] >= 4)
+           ga_operator_priorities[current_node->parent->op_type] >= 7)
       current_node = current_node->parent;
     pga_tree_node new_node = new ga_tree_node(GA_NODE_PARAMS, pos, expr);
     new_node->parent = current_node->parent;
@@ -366,7 +385,7 @@ namespace getfem {
       current_node = current_node->parent;
     pga_tree_node new_node = new ga_tree_node(op_type, pos, expr);
     if (current_node) {
-      if (op_type == GA_UNARY_MINUS
+      if (op_type == GA_UNARY_MINUS || op_type == GA_NOT
           || op_type == GA_SYM || op_type == GA_SKEW
           || op_type == GA_TRACE || op_type == GA_DEVIATOR
           || op_type == GA_PRINT) {
@@ -988,6 +1007,12 @@ namespace getfem {
           case GA_DOTMULT: str << ".*"; break;
           case GA_DOTDIV: str << "./"; break;
           case GA_TMULT: str << "@"; break;
+          case GA_LT: str << "<"; break;
+          case GA_GT: str << ">"; break;
+          case GA_LE: str << "<="; break;
+          case GA_GE: str << ">="; break;
+          case GA_AND: str << "&&"; break;
+          case GA_OR: str << "||"; break;
           default: GMM_ASSERT1(false, "Invalid or not taken into account "
                                "operation");
           }
@@ -1139,6 +1164,25 @@ namespace getfem {
 
     case GA_NODE_PARAMS:
       GMM_ASSERT1(pnode->children.size(), "Invalid tree");
+      if (pnode->children.size() == 2) { // comparison operators
+        const std::string &name = pnode->children[0]->name;
+        const pga_tree_node arg = pnode->children[1];
+        bool gt = (name == "IS_POSITIVE"), ge = (name == "IS_NONNEGATIVE");
+        if (gt || ge) {
+          bool minus = (arg->node_type == GA_NODE_OP
+                        && arg->op_type == GA_MINUS
+                        && arg->children.size() == 2);
+          str << "("; ga_print_node(minus ? arg->children[0] : arg, str);
+          str << (gt ? ">" : ">=");
+          if (minus) ga_print_node(arg->children[1], str); else str << "0";
+          str << ")";
+          break;
+        }
+        if (name == "IS_ZERO") {
+          str << "(!"; ga_print_node(arg, str); str << ")";
+          break;
+        }
+      }
       ga_print_node(pnode->children[0], str);
       str << "(";
       for (size_type i = 1; i < pnode->children.size(); ++i) {
@@ -1633,6 +1677,96 @@ namespace getfem {
 
 
   //=========================================================================
+  // Comparison and logical operators, written with predefined functions of
+  // zero derivative: a > b -> IS_POSITIVE(a-b), a >= b -> IS_NONNEGATIVE(a-b),
+  // a && b -> IS_NONZERO(a).*IS_NONZERO(b), !a -> IS_ZERO(a) ...
+  //=========================================================================
+
+  static pga_tree_node ga_function_node(const std::string &name,
+                                        pga_tree_node arg) {
+    pga_tree_node pnode = new ga_tree_node(GA_NODE_PARAMS, arg->pos,
+                                           arg->expr);
+    pnode->adopt_child(new ga_tree_node(name.c_str(), name.size(), arg->pos,
+                                        arg->expr));
+    pnode->adopt_child(arg);
+    return pnode;
+  }
+
+  static pga_tree_node ga_operation_node(GA_TOKEN_TYPE op, pga_tree_node a,
+                                         pga_tree_node b) {
+    pga_tree_node pnode = new ga_tree_node(op, a->pos, a->expr);
+    pnode->adopt_child(a);
+    pnode->adopt_child(b);
+    return pnode;
+  }
+
+  static bool ga_is_boolean_node(const pga_tree_node pnode) {
+    if (pnode->node_type == GA_NODE_OP && pnode->op_type == GA_DOTMULT)
+      return ga_is_boolean_node(pnode->children[0])
+        && ga_is_boolean_node(pnode->children[1]);
+    return pnode->node_type == GA_NODE_PARAMS && pnode->children.size() == 2
+      && pnode->children[0]->name.compare(0, 3, "IS_") == 0;
+  }
+
+  static pga_tree_node ga_boolean_node(pga_tree_node pnode) {
+    return ga_is_boolean_node(pnode) ? pnode
+                                     : ga_function_node("IS_NONZERO", pnode);
+  }
+
+  static pga_tree_node ga_expand_logical_operators(pga_tree_node pnode) {
+    for (pga_tree_node &child : pnode->children) {
+      child = ga_expand_logical_operators(child);
+      child->parent = pnode;
+    }
+    if (pnode->node_type != GA_NODE_OP) return pnode;
+    const auto &ch = pnode->children;
+    pga_tree_node res;
+    switch (pnode->op_type) {
+    case GA_GT:
+      res = ga_function_node("IS_POSITIVE",
+                             ga_operation_node(GA_MINUS, ch[0], ch[1]));
+      break;
+    case GA_LT:
+      res = ga_function_node("IS_POSITIVE",
+                             ga_operation_node(GA_MINUS, ch[1], ch[0]));
+      break;
+    case GA_GE:
+      res = ga_function_node("IS_NONNEGATIVE",
+                             ga_operation_node(GA_MINUS, ch[0], ch[1]));
+      break;
+    case GA_LE:
+      res = ga_function_node("IS_NONNEGATIVE",
+                             ga_operation_node(GA_MINUS, ch[1], ch[0]));
+      break;
+    case GA_AND:
+      res = ga_operation_node(GA_DOTMULT, ga_boolean_node(ch[0]),
+                              ga_boolean_node(ch[1]));
+      break;
+    case GA_OR:
+      res = ga_function_node("IS_NONZERO", ga_operation_node
+                             (GA_PLUS, ga_boolean_node(ch[0]),
+                              ga_boolean_node(ch[1])));
+      break;
+    case GA_NOT:
+      res = ga_function_node("IS_ZERO", ch[0]);
+      break;
+    default:
+      return pnode;
+    }
+    res->parent = pnode->parent;
+    pnode->children.clear();
+    delete pnode;
+    return res;
+  }
+
+  static void ga_expand_logical_operators(ga_tree &tree) {
+    if (tree.root) {
+      tree.root = ga_expand_logical_operators(tree.root);
+      tree.root->parent = nullptr;
+    }
+  }
+
+  //=========================================================================
   // Syntax analysis for the generic assembly language
   //=========================================================================
 
@@ -1672,6 +1806,10 @@ namespace getfem {
 
         case GA_MINUS: // unary -
           tree.add_op(GA_UNARY_MINUS, token_pos, expr);
+          state = 1; break;
+
+        case GA_NOT:
+          tree.add_op(GA_NOT, token_pos, expr);
           state = 1; break;
 
         case GA_PLUS:  // unary +
@@ -1731,6 +1869,7 @@ namespace getfem {
             t_type = ga_read_term(expr, pos, gam.tree(), macro_dict);
             if (gam.tree().root)
               ga_expand_macro(gam.tree(), gam.tree().root, macro_dict);
+            ga_expand_logical_operators(gam.tree());
             gam.nb_params() = params.size();
             if (params.size())
               ga_mark_macro_params(gam, params, macro_dict);
@@ -2185,7 +2324,8 @@ namespace getfem {
         switch (t_type) {
         case GA_PLUS: case GA_MINUS: case GA_MULT: case GA_DIV:
         case GA_COLON: case GA_DOT: case GA_DOTMULT: case GA_DOTDIV:
-        case GA_TMULT:
+        case GA_TMULT: case GA_LT: case GA_GT: case GA_LE: case GA_GE:
+        case GA_AND: case GA_OR:
           tree.add_op(t_type, token_pos, expr);
           state = 1;
           break;
@@ -2235,6 +2375,7 @@ namespace getfem {
 
     t = ga_read_term(nexpr, pos, tree, macro_dict);
     if (tree.root) ga_expand_macro(tree, tree.root, macro_dict);
+    ga_expand_logical_operators(tree);
 
     switch (t) {
     case GA_RPAR:

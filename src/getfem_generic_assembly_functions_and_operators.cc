@@ -89,6 +89,12 @@ namespace getfem {
   static scalar_type ga_half_sqr_pos_part(scalar_type t)
   { return (t >= 0.) ? 0.5*t*t : 0.; }
   static scalar_type ga_neg_part(scalar_type t) { return (t >= 0.) ? 0. : -t; }
+  // Comparison and logical operators (1 or 0)
+  static scalar_type ga_is_positive(scalar_type t) { return (t > 0.) ? 1.:0.; }
+  static scalar_type ga_is_nonnegative(scalar_type t)
+  { return (t >= 0.) ? 1. : 0.; }
+  static scalar_type ga_is_nonzero(scalar_type t) { return (t != 0.) ? 1.:0.; }
+  static scalar_type ga_is_zero(scalar_type t) { return (t == 0.) ? 1. : 0.; }
   static scalar_type ga_admissible(scalar_type t)
   { return (t > 0.) ? 0. : std::numeric_limits<scalar_type>::quiet_NaN(); }
   static scalar_type ga_sqr_neg_part(scalar_type t)
@@ -484,6 +490,12 @@ namespace getfem {
     // domain of a model in a residual, nothing in the tangent matrix
     PREDEF_FUNCTIONS["Admissible"] = ga_predef_function(ga_admissible, 2, "0");
     PREDEF_FUNCTIONS["abs"] = ga_predef_function(ga_abs, 1, "sign");
+    // results of the comparison and logical operators, with a zero derivative
+    PREDEF_FUNCTIONS["IS_POSITIVE"] = ga_predef_function(ga_is_positive, 2, "0");
+    PREDEF_FUNCTIONS["IS_NONNEGATIVE"]
+      = ga_predef_function(ga_is_nonnegative, 2, "0");
+    PREDEF_FUNCTIONS["IS_NONZERO"] = ga_predef_function(ga_is_nonzero, 2, "0");
+    PREDEF_FUNCTIONS["IS_ZERO"] = ga_predef_function(ga_is_zero, 2, "0");
     PREDEF_FUNCTIONS["pos_part"]
       = ga_predef_function(ga_pos_part, 1, "Heaviside");
     PREDEF_FUNCTIONS["sqr_pos_part"]
