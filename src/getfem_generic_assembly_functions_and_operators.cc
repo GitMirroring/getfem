@@ -294,6 +294,80 @@ namespace getfem {
     }
   };
 
+  // Cofactor matrix Operator, for square matrices of size 1, 2 or 3.
+  // Cof(M)_{iJ} = d Det(M) / d M_{iJ}, written with the Levi-Civita symbol:
+  // Cof(M)_{iJ} = e_{ik} e_{JL} M_{kL} in 2D and
+  // Cof(M)_{iJ} = 1/2 e_{ijk} e_{JLM} M_{jL} M_{kM} in 3D.
+  struct cofactor_operator : public ga_nonlinear_operator {
+    static scalar_type eps(size_type i, size_type j) // 2D Levi-Civita
+    { return (i == j) ? 0. : (i < j ? 1. : -1.); }
+    static scalar_type eps(size_type i, size_type j, size_type k) // 3D
+    { return scalar_type((int(j)-int(i))*(int(k)-int(j))*(int(k)-int(i)))/2.; }
+
+    bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
+      if (args.size() != 1 || args[0]->sizes().size() != 2
+          || args[0]->sizes()[0] != args[0]->sizes()[1]
+          || args[0]->sizes()[0] > 3) return false;
+      ga_init_square_matrix(sizes, args[0]->sizes()[0]);
+      return true;
+    }
+
+    void value(const arg_list &args, base_tensor &result) const {
+      const base_tensor &M = *args[0];
+      size_type N = M.sizes()[0];
+      switch (N) {
+      case 1: result[0] = 1.; break;
+      case 2:
+        result[0] = M[3]; result[1] = -M[2];
+        result[2] = -M[1]; result[3] = M[0];
+        break;
+      case 3:
+        for (size_type J = 0; J < 3; ++J)
+          for (size_type i = 0; i < 3; ++i) {
+            size_type i1 = (i+1)%3, i2 = (i+2)%3, J1 = (J+1)%3, J2 = (J+2)%3;
+            result[i+3*J] = M[i1+3*J1]*M[i2+3*J2] - M[i2+3*J1]*M[i1+3*J2];
+          }
+        break;
+      }
+    }
+
+    // Derivative : d Cof(M)_{iJ} / d M_{kL} = e_{ik} e_{JL} in 2D and
+    //                                         e_{ikm} e_{JLM} M_{mM} in 3D
+    void derivative(const arg_list &args, size_type,
+                    base_tensor &result) const {
+      const base_tensor &M = *args[0];
+      size_type N = M.sizes()[0];
+      auto it = result.begin();
+      for (size_type L = 0; L < N; ++L)
+        for (size_type k = 0; k < N; ++k)
+          for (size_type J = 0; J < N; ++J)
+            for (size_type i = 0; i < N; ++i, ++it) {
+              *it = 0.;
+              if (N == 2) *it = eps(i, k) * eps(J, L);
+              else if (N == 3 && i != k && J != L) {
+                size_type m = 3-i-k, MM = 3-J-L; // only nonzero terms
+                *it = eps(i, k, m) * eps(J, L, MM) * M[m+3*MM];
+              }
+            }
+      GA_DEBUG_ASSERT(it == result.end(), "Internal error");
+    }
+
+    // Second derivative : e_{ikm} e_{JLn} in 3D, zero otherwise
+    void second_derivative(const arg_list &args, size_type, size_type,
+                           base_tensor &result) const {
+      size_type N = args[0]->sizes()[0];
+      auto it = result.begin();
+      for (size_type n = 0; n < N; ++n)
+        for (size_type m = 0; m < N; ++m)
+          for (size_type L = 0; L < N; ++L)
+            for (size_type k = 0; k < N; ++k)
+              for (size_type J = 0; J < N; ++J)
+                for (size_type i = 0; i < N; ++i, ++it)
+                  *it = (N == 3) ? eps(i, k, m) * eps(J, L, n) : 0.;
+      GA_DEBUG_ASSERT(it == result.end(), "Internal error");
+    }
+  };
+
   // Inverse Operator (for square matrices)
   struct inverse_operator : public ga_nonlinear_operator {
     bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
@@ -314,7 +388,7 @@ namespace getfem {
 
     // Derivative : -M^{-1}{ik}M^{-1}{lj}  (comes from H -> -M^{-1}HM^{-1})
     void derivative(const arg_list &args, size_type,
-                    base_tensor &result) const { // to be verified
+                    base_tensor &result) const {
       size_type N = args[0]->sizes()[0];
       if (!N) return;
       __mat_aux1().base_resize(N, N);
@@ -342,7 +416,7 @@ namespace getfem {
     // M^{-1}{ik}M^{-1}{lm}M^{-1}{nj} + M^{-1}{im}M^{-1}{mk}M^{-1}{lj}
     // comes from (H,K) -> M^{-1}HM^{-1}KM^{-1} + M^{-1}KM^{-1}HM^{-1}
     void second_derivative(const arg_list &args, size_type, size_type,
-                           base_tensor &result) const { // to be verified
+                           base_tensor &result) const {
       size_type N = args[0]->sizes()[0];
       __mat_aux1().base_resize(N, N);
       gmm::copy(args[0]->as_vector(), __mat_aux1().as_vector());
@@ -574,6 +648,7 @@ namespace getfem {
 
     PREDEF_OPERATORS.add_method("Norm", std::make_shared<norm_operator>());
     PREDEF_OPERATORS.add_method("Det", std::make_shared<det_operator>());
+    PREDEF_OPERATORS.add_method("Cof", std::make_shared<cofactor_operator>());
     PREDEF_OPERATORS.add_method("Inv", std::make_shared<inverse_operator>());
   }
 

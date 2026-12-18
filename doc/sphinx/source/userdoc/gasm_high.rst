@@ -630,7 +630,9 @@ GWFL provides some predefined nonlinear operators. Each nonlinear operator is av
 
   - ``Det(m)`` gives the determinant of a square matrix ``m``.
 
-  - ``Inv(m)`` gives the inverse of a square matrix ``m``. The second derivative is not available since it is an order 6 tensor. This means that ``Inv(m)`` cannot be used in the description of a potential energy.
+  - ``Cof(m)`` gives the cofactor matrix of a square matrix ``m`` of size 1, 2 or 3, i.e. the derivative of ``Det(m)`` with respect to ``m``. It is equal to ``Det(m)*Inv(m)'`` when ``m`` is invertible, but it is computed by a polynomial formula, so that it is also defined for singular matrices and its derivatives are cheaper.
+
+  - ``Inv(m)`` gives the inverse of a square matrix ``m``.
 
   - ``Expm(m)`` gives the exponential of a square matrix ``m``.
 

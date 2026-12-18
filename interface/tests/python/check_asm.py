@@ -349,3 +349,23 @@ A = gf.asm('generic', mim3, 2, "Curl_z.Curl_Test_z", -1, md3).full()
 B = gf.asm('generic', mim3, 2, C+"."+C.replace("Grad_z", "Grad_Test_z"), -1, md3).full()
 if (np.abs(A - B).max() > 1e-13 * np.abs(B).max()):
   print("Wrong assembly of the curl in 3D"); exit(1)
+
+# Cofactor matrix
+for mimc, mdc, F in ((mim, md, "(Id(2)+Grad_w)"), (mim3, md3, "(Id(3)+Grad_z)")):
+  T = "Grad_Test_w" if mdc is md else "Grad_Test_z"
+  for s1, order in (("Norm_sqr(Cof(F))", 0), ("Cof(F):T", 1),
+                    ("Norm_sqr(Cof(F))", 1), ("Norm_sqr(Cof(F))", 2),
+                    ("Cof(F)(1,2)*Det(F)", 2)):
+    s1 = s1.replace("F", F).replace("T", T)
+    s2 = s1.replace("Cof("+F+")", "(Det("+F+")*Inv("+F+")')")
+    A = gf.asm('generic', mimc, order, s1, -1, mdc)
+    B = gf.asm('generic', mimc, order, s2, -1, mdc)
+    if order == 2: A = A.full(); B = B.full()
+    if (np.abs(A - B).max() > 1e-11 * max(1, np.abs(B).max())):
+      print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)
+for s1, s2 in (("Cof([1,2;2,4])", "[4,-2;-2,1]"),
+               ("Cof([1,2,3;2,4,6;1,1,1])", "[-2,4,-2;1,-2,1;0,0,0]"),
+               ("Cof([1,2,3;2,4,6;3,6,9])", "0*Id(3)")):
+  A = gf.asm('generic', mim, 0, "Norm_sqr(%s-%s)" % (s1, s2), -1, md)
+  if (abs(A) > 1e-20):
+    print("Wrong value of %s" % s1); exit(1)
