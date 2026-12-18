@@ -213,9 +213,8 @@ namespace getfem {
       const base_tensor &t = *args[0];
       size_type N = t.size();
       scalar_type no = gmm::vect_norm2(t.as_vector());
-      scalar_type no3 = no*no*no;
-
       if (no < 1E-25) no = 1E-25; // In order to avoid infinite values
+      scalar_type no3 = no*no*no;
 
       for (size_type i = 0; i < N; ++i)
         for (size_type j = 0; j < N; ++j) {

@@ -314,3 +314,16 @@ for s1, s2, order in (
   if order == 2: A = A.full(); B = B.full()
   if (np.abs(A - B).max() > 1e-13 * np.abs(B).max()):
     print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)
+
+# Ball and Von Mises projections: second derivative and finite differences
+x0 = md.from_variables()
+d = np.cos(np.arange(x0.size))
+for s in ("Norm_sqr(Ball_projection(w, 0.3))",
+          "Norm_sqr(Von_Mises_projection(Grad_w+Grad_w', 0.3))"):
+  md.to_variables(x0 + 1e-6*d); g1 = gf.asm('generic', mim, 1, s, -1, md)
+  md.to_variables(x0 - 1e-6*d); g2 = gf.asm('generic', mim, 1, s, -1, md)
+  md.to_variables(x0)
+  K = gf.asm('generic', mim, 2, s, -1, md).full()
+  fd = (g1 - g2) / 2e-6
+  if (np.abs(K @ d - fd).max() > 1e-6 * np.abs(fd).max()):
+    print("Wrong second derivative of %s" % s); exit(1)

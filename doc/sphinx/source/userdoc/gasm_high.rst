@@ -524,7 +524,7 @@ The comparison operators ``a < b``, ``a > b``, ``a <= b`` and ``a >= b`` return 
 
 Their derivative is taken as zero (as for ``Heaviside(t)``): the derivative of an expression containing them is the derivative of the expression with the comparisons kept fixed. It is the exact derivative away from the points where the result of a comparison changes. Note that both factors of a product are evaluated: ``(t > 0)*log(t)`` gives NaN for a negative ``t``. The conditional ``If`` avoids this.
 
-The conditional ``If(c, a, b)`` is equal to ``a`` if ``c`` is nonzero and to ``b`` otherwise, for instance ``If(t > 0, log(t), 0)`` or ``If(Norm(v) > r, r*v/Norm(v), v)``. The condition ``c`` is a scalar expression without test functions. The two branches have the same dimensions, except that a zero branch (``0``) can be given for any dimensions, and contain the same test functions (or one of them is zero). The evaluation is lazy: at each point, only the chosen branch is computed, so that the other one can be undefined there. The derivative of ``If(c, a, b)`` is ``If(c, a', b')``, the condition being kept fixed. It is the exact derivative where the condition does not change, and also on the points where it changes if the two branches have the same values and derivatives there. Otherwise, it is the derivative of the branch chosen at these points, as for ``pos_part(t)`` whose derivative is ``Heaviside(t)``.
+The conditional ``If(c, a, b)`` is equal to ``a`` if ``c`` is nonzero and to ``b`` otherwise, for instance ``If(t > 0, log(t), 0)`` or ``If(Norm(v) > r, r*v/Norm(v), v)``. The condition ``c`` is a scalar expression without test functions. The two branches have the same dimensions, except that a zero branch (``0``) can be given for any dimensions, and contain the same test functions (or one of them is zero). The evaluation is lazy: at each point, only the chosen branch is computed, so that the other one can be undefined there. The derivative of ``If(c, a, b)`` is ``If(c, a', b')``, the condition being kept fixed. It is the exact derivative where the condition does not change, and also on the points where it changes if the two branches have the same values and derivatives there. Otherwise, it is the derivative of the branch chosen at these points, as for ``pos_part(t)`` whose derivative is ``Heaviside(t)``. Note that the computations made in a branch are not shared with the rest of the expression (but a branch uses those of the rest of the expression). In particular, a costly subexpression whose derivative appears in the branches of several conditionals is computed in each of them.
 
 
 Explicit vectors
@@ -620,7 +620,9 @@ GWFL provides some predefined nonlinear operators. Each nonlinear operator is av
 
   - ``Normalized_reg(v, eps)`` for ``v`` a vector or a matrix gives a regularized version of ``Normalized(v)`` : ``v/sqrt(|v|*|v|+eps*eps)``.
 
-  - ``Ball_projection(v, r)`` for ``v`` a vector or a matrix and ``r`` a scalar, gives the projection of ``v`` on the ball of radius ``r`` centered at the origin.
+  - ``Ball_projection(v, r)`` for ``v`` a vector or a matrix and ``r`` a scalar, gives the projection of ``v`` on the ball of radius ``r`` centered at the origin (0 for a nonpositive ``r``).
+
+  - ``Von_Mises_projection(m, s)`` for ``m`` a square matrix and ``s`` a scalar, gives the matrix ``m`` whose deviatoric part is projected on the ball of radius ``s``.
 
   - ``Det(m)`` gives the determinant of a square matrix ``m``.
 
@@ -636,7 +638,7 @@ GWFL provides some predefined nonlinear operators. Each nonlinear operator is av
 
   - ``Matrix_j2(m)`` gives the modified second invariant of a square matrix defined by ``Matrix_i2(m)*pow(Det(m),-2/3)``.
 
-``Norm_sqr``, ``Normalized``, ``Normalized_reg``, ``Matrix_i2``, ``Matrix_j1`` and ``Matrix_j2`` are in fact predefined macros (see :ref:`ud-gasm-high_macros`), so that they have derivatives of any order and can also be applied to expressions containing test functions.
+``Norm_sqr``, ``Normalized``, ``Normalized_reg``, ``Matrix_i2``, ``Matrix_j1``, ``Matrix_j2``, ``Ball_projection`` and ``Von_Mises_projection`` are in fact predefined macros (see :ref:`ud-gasm-high_macros`), so that they have derivatives of any order and can also be applied to expressions containing test functions.
 
 .. _ud-gasm-high_macros:
 
@@ -685,7 +687,7 @@ Note that a macro defined at the beginning of an assembly string is only defined
 Some macros are predefined in all model and ga_workspace objects:
 
   - ``Hess(u)`` and ``Div(u)``, giving ``Hess_u`` and ``Div_u``,
-  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)`` and ``Matrix_j2(m)`` (see :ref:`ud-gasm-high-nonlinear-op`),
+  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)``, ``Matrix_j2(m)``, ``Ball_projection(v, r)`` and ``Von_Mises_projection(m, s)`` (see :ref:`ud-gasm-high-nonlinear-op`),
   - ``Right_Cauchy_Green(F)``, ``Left_Cauchy_Green(F)``, ``Green_Lagrangian(F)`` and ``Cauchy_stress_from_PK2(sigma, Grad_u)`` (see :ref:`ud-model-nonlinear-elasticity`).
   - the potentials and second Piola-Kirchhoff tensors of the hyperelastic laws, for instance ``Saint_Venant_Kirchhoff_PK2(Grad_u, params)`` (see :ref:`ud-model-nonlinear-elasticity`).
 
