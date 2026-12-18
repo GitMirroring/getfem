@@ -1626,6 +1626,36 @@ namespace getfem {
       : t(t_), inin(inin_), pt_type(ind_), nb(nb_) {}
   };
 
+  // Lazy conditional: executes only the instructions of the chosen branch
+  struct ga_instruction_if : public ga_instruction {
+    base_tensor &t;
+    const base_tensor &c, &ta, &tb;
+    const bool zero_a, zero_b; // zero branches have no tensor of their own
+    const std::vector<pga_instruction> instr_a, instr_b;
+
+    virtual int exec() {
+      GA_DEBUG_INFO("Instruction: lazy conditional");
+      bool cond = (c[0] != scalar_type(0));
+      const std::vector<pga_instruction> &il = cond ? instr_a : instr_b;
+      for (size_type j = 0; j < il.size(); ++j) j += il[j]->exec();
+      if (cond ? zero_a : zero_b)
+        gmm::clear(t.as_vector());
+      else {
+        const base_tensor &tc = cond ? ta : tb;
+        GA_DEBUG_ASSERT(t.size() == tc.size(), "Wrong sizes");
+        gmm::copy(tc.as_vector(), t.as_vector());
+      }
+      return 0;
+    }
+
+    ga_instruction_if(base_tensor &t_, const base_tensor &c_,
+                      const base_tensor &ta_, const base_tensor &tb_,
+                      bool za, bool zb, std::vector<pga_instruction> &&ia,
+                      std::vector<pga_instruction> &&ib)
+      : t(t_), c(c_), ta(ta_), tb(tb_), zero_a(za), zero_b(zb),
+        instr_a(std::move(ia)), instr_b(std::move(ib)) {}
+  };
+
   struct ga_instruction_copy_interpolated_small_vect : public ga_instruction {
     base_tensor &t;
     const base_small_vector &vec;
@@ -7504,6 +7534,60 @@ namespace getfem {
       ga_clear_node_list(pnode->children[i], node_list);
   }
 
+  static void ga_clear_node_instructions
+  (const pga_tree_node pnode, std::map<const ga_tree_node *,
+   std::pair<size_type, size_type>> &node_instructions) {
+    node_instructions.erase(pnode);
+    for (const pga_tree_node &child : pnode->children)
+      ga_clear_node_instructions(child, node_instructions);
+  }
+
+  static void ga_compile_node(const pga_tree_node pnode,
+                              ga_workspace &workspace,
+                              ga_instruction_set &gis,
+                              ga_instruction_set::region_mim_instructions &rmi,
+                              const mesh &m, bool function_case,
+                              ga_if_hierarchy &if_hierarchy);
+
+  // Nodes evaluated at each point (outside the branches of If and the
+  // interpolate filters), by hash value
+  static void ga_unconditional_nodes
+  (const pga_tree_node pnode,
+   std::map<scalar_type, std::vector<pga_tree_node>> &nodes) {
+    if (pnode->node_type == GA_NODE_INTERPOLATE_FILTER) return;
+    nodes[pnode->hash_value].push_back(pnode);
+    bool is_if = (pnode->node_type == GA_NODE_PARAMS
+                  && pnode->children[0]->node_type == GA_NODE_IF);
+    for (size_type i = 0; i < (is_if ? 2 : pnode->children.size()); ++i)
+      ga_unconditional_nodes(pnode->children[i], nodes);
+  }
+
+  // A branch of If cannot share its nodes with the rest of the tree, but
+  // it can use the nodes evaluated at each point: those equal to its
+  // subtrees are compiled in advance, before the branch.
+  static void ga_compile_in_advance
+  (const pga_tree_node pnode,
+   const std::map<scalar_type, std::vector<pga_tree_node>> &nodes,
+   ga_workspace &workspace, ga_instruction_set &gis,
+   ga_instruction_set::region_mim_instructions &rmi, const mesh &m,
+   bool function_case, ga_if_hierarchy &if_hierarchy) {
+    auto it = nodes.find(pnode->hash_value);
+    if (it != nodes.end())
+      for (const pga_tree_node &pn : it->second)
+        if (sub_tree_are_equal(pnode, pn, workspace, 1)) {
+          if (!rmi.node_instructions.count(pn)
+              && !rmi.compiled_in_advance.count(pn)) {
+            ga_compile_node(pn, workspace, gis, rmi, m, function_case,
+                            if_hierarchy);
+            rmi.compiled_in_advance.insert(pn);
+          }
+          return;
+        }
+    for (const pga_tree_node &child : pnode->children)
+      ga_compile_in_advance(child, nodes, workspace, gis, rmi, m,
+                            function_case, if_hierarchy);
+  }
+
   // workspace argument is not const because of declaration of temporary
   // unreduced variables
   static void ga_compile_node(const pga_tree_node pnode,
@@ -7521,7 +7605,9 @@ namespace getfem {
         pnode->node_type == GA_NODE_RESHAPE ||
         pnode->node_type == GA_NODE_SWAP_IND ||
         pnode->node_type == GA_NODE_IND_MOVE_LAST ||
-        pnode->node_type == GA_NODE_CONTRACT) return;
+        pnode->node_type == GA_NODE_CONTRACT ||
+        pnode->node_type == GA_NODE_IF ||
+        rmi.compiled_in_advance.count(pnode)) return;
 
     // cout << "compiling "; ga_print_node(pnode, cout); cout << endl;
 
@@ -7675,9 +7761,37 @@ namespace getfem {
       pif_hierarchy = &new_if_hierarchy;
     }
 
-    for (size_type i = 0; i < pnode->children.size(); ++i)
-      ga_compile_node(pnode->children[i], workspace, gis, rmi, m,
-                      function_case, *pif_hierarchy);
+    // The branches of If(c, a, b) are compiled apart, in their own
+    // instruction lists, and are no more visible from the rest of the tree.
+    bool is_if = (pnode->node_type == GA_NODE_PARAMS
+                  && pnode->children[0]->node_type == GA_NODE_IF);
+    std::vector<pga_instruction> branch_instructions[2];
+    std::map<scalar_type, std::vector<pga_tree_node>> unconditional_nodes;
+    if (is_if) {
+      pga_tree_node root = pnode;
+      while (root->parent) root = root->parent;
+      ga_unconditional_nodes(root, unconditional_nodes);
+    }
+    for (size_type i = 0; i < pnode->children.size(); ++i) {
+      if (is_if && i >= 2) {
+        ga_compile_in_advance(pnode->children[i], unconditional_nodes,
+                              workspace, gis, rmi, m, function_case,
+                              *pif_hierarchy);
+        size_type begin = rmi.instructions.size();
+        if_hierarchy.increment();
+        new_if_hierarchy.child_of(if_hierarchy);
+        ga_compile_node(pnode->children[i], workspace, gis, rmi, m,
+                        function_case, new_if_hierarchy);
+        branch_instructions[i-2].assign
+          (std::make_move_iterator(rmi.instructions.begin() + begin),
+           std::make_move_iterator(rmi.instructions.end()));
+        rmi.instructions.resize(begin);
+        ga_clear_node_list(pnode->children[i], rmi.node_list);
+        ga_clear_node_instructions(pnode->children[i], rmi.node_instructions);
+      } else
+        ga_compile_node(pnode->children[i], workspace, gis, rmi, m,
+                        function_case, *pif_hierarchy);
+    }
     const size_type own_instructions_begin = rmi.instructions.size();
 
     if (pnode->node_type == GA_NODE_INTERPOLATE_FILTER) {
@@ -7710,6 +7824,7 @@ namespace getfem {
     case GA_NODE_RESHAPE:  case GA_NODE_CROSS_PRODUCT:
     case GA_NODE_SWAP_IND: case GA_NODE_IND_MOVE_LAST:
     case GA_NODE_CONTRACT: case GA_NODE_INTERPOLATE_FILTER:
+    case GA_NODE_IF:
       break;
 
     case GA_NODE_X:
@@ -9192,6 +9307,14 @@ namespace getfem {
         pgai = std::make_shared<ga_instruction_copy_tensor>(pnode->tensor(),
                                                             child1->tensor());
         rmi.instructions.push_back(std::move(pgai));
+      } else if (child0->node_type == GA_NODE_IF) {
+        pga_tree_node a = pnode->children[2], b = pnode->children[3];
+        pgai = std::make_shared<ga_instruction_if>
+          (pnode->tensor(), child1->tensor(), a->tensor(), b->tensor(),
+           a->tensor_is_zero(), b->tensor_is_zero(),
+           std::move(branch_instructions[0]),
+           std::move(branch_instructions[1]));
+        rmi.instructions.push_back(std::move(pgai));
       } else if (child0->node_type == GA_NODE_CROSS_PRODUCT) {
         pga_tree_node child2 = pnode->children[2];
         if (child1->test_function_type==2 && child2->test_function_type==1)
@@ -10276,7 +10399,7 @@ namespace getfem {
       return true;
     case GA_NODE_PREDEF_FUNC: case GA_NODE_OPERATOR: case GA_NODE_RESHAPE:
     case GA_NODE_SWAP_IND: case GA_NODE_IND_MOVE_LAST: case GA_NODE_CONTRACT:
-    case GA_NODE_ALLINDICES: case GA_NODE_CROSS_PRODUCT:
+    case GA_NODE_ALLINDICES: case GA_NODE_CROSS_PRODUCT: case GA_NODE_IF:
       return pnode->children.empty();
     default: return false;
     }
@@ -10424,7 +10547,7 @@ namespace getfem {
       case GA_NODE_CONSTANT: case GA_NODE_PREDEF_FUNC: case GA_NODE_OPERATOR:
       case GA_NODE_SPEC_FUNC: case GA_NODE_ALLINDICES: case GA_NODE_RESHAPE:
       case GA_NODE_SWAP_IND: case GA_NODE_IND_MOVE_LAST:
-      case GA_NODE_CONTRACT: break;
+      case GA_NODE_CONTRACT: case GA_NODE_IF: break;
       default: { // a copy of an equivalent node
         auto itl = rmi.node_list.find(pnode->hash_value);
         if (itl == rmi.node_list.end()) return false;
@@ -10437,8 +10560,11 @@ namespace getfem {
         return false;
       }
       }
-    for (const pga_tree_node &child : pnode->children)
-      if (!ga_factor_evaluable(child, rmi, n0, rof, ins, srcs)) return false;
+    bool is_if = (pnode->node_type == GA_NODE_PARAMS
+                  && pnode->children[0]->node_type == GA_NODE_IF);
+    for (size_type i = 0; i < (is_if ? 2 : pnode->children.size()); ++i)
+      if (!ga_factor_evaluable(pnode->children[i], rmi, n0, rof, ins, srcs))
+        return false; // (the branches of If are in its own instruction)
     return true;
   }
 

@@ -201,6 +201,8 @@ namespace getfem {
       // (its children's excluded)
       std::map<const ga_tree_node *, std::pair<size_type, size_type>>
         node_instructions;
+      // Nodes compiled before their turn, for their use in a branch of If
+      std::set<const ga_tree_node *> compiled_in_advance;
 
       region_mim_instructions(): m(0), im(0) {}
     };

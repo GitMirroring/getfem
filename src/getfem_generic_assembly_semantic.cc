@@ -461,7 +461,8 @@ namespace getfem {
     case GA_NODE_ELT_CURVATURE:
     case GA_NODE_RESHAPE:     case GA_NODE_CROSS_PRODUCT:
     case GA_NODE_IND_MOVE_LAST:      case GA_NODE_SWAP_IND:
-    case GA_NODE_CONTRACT:           case GA_NODE_INTERPOLATE_X:
+    case GA_NODE_CONTRACT:           case GA_NODE_IF:
+    case GA_NODE_INTERPOLATE_X:
     case GA_NODE_INTERPOLATE_ELT_K:  case GA_NODE_INTERPOLATE_ELT_B:
     case GA_NODE_INTERPOLATE_NORMAL: case GA_NODE_SECONDARY_DOMAIN_X:
     case GA_NODE_SECONDARY_DOMAIN_NORMAL:
@@ -1710,6 +1711,11 @@ namespace getfem {
           pnode->test_function_type = 0;
           break;
         }
+        if (!(name.compare("If"))) {
+          pnode->node_type = GA_NODE_IF;
+          pnode->test_function_type = 0;
+          break;
+        }
         if (!(name.compare("element_K"))) {
           pnode->node_type = GA_NODE_ELT_K;
           if (ref_elt_dim == 1)
@@ -2136,6 +2142,58 @@ namespace getfem {
         } else if (child1->node_type == GA_NODE_ZERO) {
           pnode->node_type = GA_NODE_ZERO;
           tree.clear_children(pnode);
+        }
+      }
+
+      // Lazy conditional If(c, a, b): a if c != 0, b otherwise
+      else if (child0->node_type == GA_NODE_IF) {
+        if (pnode->children.size() != 4)
+          ga_throw_error(pnode->expr, child1->pos,
+                         "Wrong number of parameters for If");
+        pga_tree_node a = pnode->children[2], b = pnode->children[3];
+        if (child1->tensor_proper_size() != 1 || child1->test_function_type)
+          ga_throw_error(pnode->expr, child1->pos, "The condition of If "
+                         "should be a scalar without test functions");
+        bool za = a->tensor_is_zero(), zb = b->tensor_is_zero();
+        if (child1->is_constant()) { // known condition: the branch itself
+          size_type i = (child1->tensor()[0] != scalar_type(0)) ? 2 : 3;
+          pga_tree_node br = pnode->children[i];
+          tree.replace_node_by_child(pnode, i);
+          pnode = br;
+        } else {
+          // a zero branch (a constant one of any size) takes the form of
+          // the other one
+          if (!za && !zb) {
+            bool compatible = (a->test_function_type == b->test_function_type)
+              && a->tensor_proper_size() == b->tensor_proper_size()
+              && !(a->name_test1.compare(b->name_test1))
+              && !(a->name_test2.compare(b->name_test2))
+              && !(a->interpolate_name_test1.compare(b->interpolate_name_test1))
+              && !(a->interpolate_name_test2.compare(b->interpolate_name_test2));
+            const bgeot::multi_index &sa = a->t.sizes(), &sb = b->t.sizes();
+            for (size_type i = a->nb_test_functions();
+                 i < std::max(sa.size(), sb.size()); ++i)
+              if ((i < sa.size() ? sa[i] : 1) != (i < sb.size() ? sb[i] : 1))
+                compatible = false;
+            if (!compatible)
+              ga_throw_error(pnode->expr, pnode->pos, "The two branches of "
+                             "If should have the same sizes and test "
+                             "functions");
+          }
+          pga_tree_node r = (za && !zb) ? b : a;
+          pnode->t = r->t;
+          pnode->test_function_type = r->test_function_type;
+          pnode->name_test1 = r->name_test1;
+          pnode->name_test2 = r->name_test2;
+          pnode->interpolate_name_test1 = r->interpolate_name_test1;
+          pnode->interpolate_name_test2 = r->interpolate_name_test2;
+          pnode->qdim1 = r->qdim1;
+          pnode->qdim2 = r->qdim2;
+          if (za && zb) {
+            pnode->node_type = GA_NODE_ZERO;
+            gmm::clear(pnode->tensor().as_vector());
+            tree.clear_children(pnode);
+          }
         }
       }
 
@@ -3032,7 +3090,7 @@ namespace getfem {
     case GA_NODE_XFEM_MINUS_HESS_TEST: case GA_NODE_XFEM_MINUS_DIVERG_TEST:
     case GA_NODE_VAL_TEST: case GA_NODE_GRAD_TEST: case GA_NODE_PREDEF_FUNC:
     case GA_NODE_HESS_TEST: case GA_NODE_DIVERG_TEST: case GA_NODE_RESHAPE:
-    case GA_NODE_CROSS_PRODUCT:
+    case GA_NODE_CROSS_PRODUCT: case GA_NODE_IF:
     case GA_NODE_SWAP_IND: case GA_NODE_IND_MOVE_LAST: case GA_NODE_CONTRACT:
     case GA_NODE_ELT_SIZE: case GA_NODE_ELT_K: case GA_NODE_ELT_B:
     case GA_NODE_ELT_CURVATURE:
@@ -3151,7 +3209,8 @@ namespace getfem {
         }
       } else if (child0->node_type == GA_NODE_SPEC_FUNC) {
         GMM_ASSERT1(false, "internal error");
-      } else if (child0->node_type == GA_NODE_OPERATOR) {
+      } else if (child0->node_type == GA_NODE_OPERATOR
+                 || child0->node_type == GA_NODE_IF) {
         for (size_type i = 1; i < pnode->children.size(); ++i) {
           if (!(ga_node_extract_constant_term(tree, pnode->children[i],
                                               workspace, m)))
@@ -3360,6 +3419,28 @@ namespace getfem {
   //   The result tree is not ready to use. It has to be passed again in
   //   ga_semantic_analysis for enrichment.
   //=========================================================================
+
+  // Replaces the node If(c, a, b), whose branches do not depend on the
+  // variable, by its zero derivative 0*(dc*a) (op = GA_MULT) or gradient
+  // 0*(a@Grad(c)) (op = GA_TMULT), dc being computed by derive(c) and a
+  // being replaced by b if it is zero (b carries the form of the result).
+  template <typename DERIVE>
+  static void ga_if_zero_derivative(ga_tree &tree, pga_tree_node pnode,
+                                    GA_TOKEN_TYPE op, DERIVE derive) {
+    derive(pnode->children[1]);
+    tree.clear_node(pnode->children[pnode->children[2]->tensor_is_zero()
+                                    ? 2 : 3]);
+    tree.clear_node(pnode->children[0]); // children: dc, a
+    pnode->node_type = GA_NODE_OP;
+    pnode->op_type = op;
+    if (op == GA_TMULT) std::swap(pnode->children[0], pnode->children[1]);
+    tree.insert_node(pnode, GA_NODE_OP);
+    pga_tree_node pz = pnode->parent;
+    pz->op_type = GA_MULT;
+    tree.add_child(pz, GA_NODE_ZERO);
+    pz->children.back()->init_scalar_tensor(scalar_type(0));
+    std::swap(pz->children[0], pz->children[1]);
+  }
 
   static void ga_node_derivation(ga_tree &tree, const ga_workspace &workspace,
                                  const mesh &m,
@@ -3774,6 +3855,22 @@ namespace getfem {
           child0->node_type == GA_NODE_IND_MOVE_LAST) {
         ga_node_derivation(tree, workspace, m, pnode->children[1],
                            varname, interpolatename, order, any_trans);
+      } else if (child0->node_type == GA_NODE_IF) {
+        // derivative of the branches, the condition being kept fixed
+        if (pnode->children[2]->marked || pnode->children[3]->marked) {
+          for (size_type i : {2, 3})
+            if (pnode->children[i]->marked)
+              ga_node_derivation(tree, workspace, m, pnode->children[i],
+                                 varname, interpolatename, order, any_trans);
+            else {
+              pnode->children[i]->init_scalar_tensor(scalar_type(0));
+              pnode->children[i]->node_type = GA_NODE_ZERO;
+              tree.clear_children(pnode->children[i]);
+            }
+        } else // zero derivative, written 0*(dc*a) to have its form
+          ga_if_zero_derivative(tree, pnode, GA_MULT, [&](pga_tree_node c) {
+              ga_node_derivation(tree, workspace, m, c, varname,
+                                 interpolatename, order, any_trans); });
       } else if (child0->node_type == GA_NODE_CROSS_PRODUCT) {
         pga_tree_node child2 = pnode->children[2];
         bool mark2 = child2->marked;
@@ -4729,7 +4826,21 @@ namespace getfem {
       break;
 
     case GA_NODE_PARAMS:
-      if (child0->node_type == GA_NODE_RESHAPE) {
+      if (child0->node_type == GA_NODE_IF) {
+        // gradient of the branches, the condition being kept fixed
+        if (pnode->children[2]->marked || pnode->children[3]->marked) {
+          for (size_type i : {2, 3})
+            if (pnode->children[i]->marked)
+              ga_node_grad(tree, workspace, m, pnode->children[i]);
+            else {
+              pnode->children[i]->init_scalar_tensor(scalar_type(0));
+              pnode->children[i]->node_type = GA_NODE_ZERO;
+              tree.clear_children(pnode->children[i]);
+            }
+        } else // zero gradient, written 0*(a@Grad(c)) to have its form
+          ga_if_zero_derivative(tree, pnode, GA_TMULT, [&](pga_tree_node c) {
+              ga_node_grad(tree, workspace, m, c); });
+      } else if (child0->node_type == GA_NODE_RESHAPE) {
         ga_node_grad(tree, workspace, m, pnode->children[1]);
         tree.add_child(pnode, GA_NODE_CONSTANT);
         pnode->children.back()->init_scalar_tensor(scalar_type(m.dim()));
@@ -5139,6 +5250,12 @@ namespace getfem {
         return false;
       if (child0->node_type == GA_NODE_OPERATOR)
         return false;
+      if (child0->node_type == GA_NODE_IF)
+        return !child1->marked
+          && (!pnode->children[2]->marked
+              || ga_node_is_affine(pnode->children[2]))
+          && (!pnode->children[3]->marked
+              || ga_node_is_affine(pnode->children[3]));
       return ga_node_is_affine(child0);
 
     default: GMM_ASSERT1(false, "Unexpected node type " << pnode->node_type

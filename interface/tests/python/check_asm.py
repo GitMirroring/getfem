@@ -300,3 +300,17 @@ res = gf.asm('expression analysis', str, mim, 0, md)
 if (abs(gf.asm('generic', mim, 0, res, -1, md)
         - gf.asm('generic', mim, 0, str, -1, md)) > 1e-14):
   print("Wrong printing of %s" % str); exit(1)
+
+# Lazy conditional If(c, a, b)
+for s1, s2, order in (
+    ("If(u > 1.13, sqr(u), 2*u)", "(u > 1.13)*sqr(u) + (u <= 1.13)*2*u", 2),
+    ("If(u > 1.13, log(u-1.13), 0)", "(u > 1.13)*log(max(u-1.13, 1e-300))", 0),
+    ("If(X(1) > 0.53, Grad_u.Grad_Test_u, 0)", "(X(1) > 0.53)*Grad_u.Grad_Test_u", 2),
+    ("If(u > 1.13, 1, 2)*u", "((u > 1.13)+2*(u <= 1.13))*u", 2),
+    ("If(u > 1.13, sqr(Norm(Grad_u)), 0) + sqr(Norm(Grad_u))",
+     "((u > 1.13)+1)*sqr(Norm(Grad_u))", 2)):
+  A = gf.asm('generic', mim, order, s1, -1, md)
+  B = gf.asm('generic', mim, order, s2, -1, md)
+  if order == 2: A = A.full(); B = B.full()
+  if (np.abs(A - B).max() > 1e-13 * np.abs(B).max()):
+    print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)

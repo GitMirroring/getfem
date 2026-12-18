@@ -37,7 +37,7 @@ A specific weak form language has been developed to describe the weak formulatio
 
   - A number of operations: ``+``, ``-``, ``*``, ``/``, ``:``, ``.``, ``.*``, ``./``, ``@``, ``'``, ``Cross_product(v1,v2)``.
 
-  - Comparison and logical operators: ``<``, ``>``, ``<=``, ``>=``, ``&&``, ``||``, ``!``.
+  - Comparison and logical operators: ``<``, ``>``, ``<=``, ``>=``, ``&&``, ``||``, ``!``, and the conditional ``If(c, a, b)``.
 
   - A number of linear operators: ``Trace(M)``, ``Sym(M)``, ``Skew(M)``, ...
 
@@ -522,7 +522,9 @@ Comparison and logical operators
 
 The comparison operators ``a < b``, ``a > b``, ``a <= b`` and ``a >= b`` return 1 if the comparison holds and 0 otherwise. The logical operators ``a && b``, ``a || b`` and ``!a`` consider any nonzero value as true and also return 1 or 0. They apply componentwise to tensors of the same dimensions. For instance ``(u > 0)*u`` is the positive part of ``u`` and ``(Norm(v) <= r && p > 0)`` is 1 where both conditions hold. They cannot be applied to test functions.
 
-Their derivative is taken as zero (as for ``Heaviside(t)``): the derivative of an expression containing them is the derivative of the expression with the comparisons kept fixed. It is the exact derivative away from the points where the result of a comparison changes. Note that both factors of a product are evaluated: ``(t > 0)*log(t)`` gives NaN for a negative ``t``.
+Their derivative is taken as zero (as for ``Heaviside(t)``): the derivative of an expression containing them is the derivative of the expression with the comparisons kept fixed. It is the exact derivative away from the points where the result of a comparison changes. Note that both factors of a product are evaluated: ``(t > 0)*log(t)`` gives NaN for a negative ``t``. The conditional ``If`` avoids this.
+
+The conditional ``If(c, a, b)`` is equal to ``a`` if ``c`` is nonzero and to ``b`` otherwise, for instance ``If(t > 0, log(t), 0)`` or ``If(Norm(v) > r, r*v/Norm(v), v)``. The condition ``c`` is a scalar expression without test functions. The two branches have the same dimensions, except that a zero branch (``0``) can be given for any dimensions, and contain the same test functions (or one of them is zero). The evaluation is lazy: at each point, only the chosen branch is computed, so that the other one can be undefined there. The derivative of ``If(c, a, b)`` is ``If(c, a', b')``, the condition being kept fixed. It is the exact derivative where the condition does not change, and also on the points where it changes if the two branches have the same values and derivatives there. Otherwise, it is the derivative of the branch chosen at these points, as for ``pos_part(t)`` whose derivative is ``Heaviside(t)``.
 
 
 Explicit vectors

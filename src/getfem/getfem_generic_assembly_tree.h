@@ -139,6 +139,7 @@ namespace getfem {
     GA_NODE_SWAP_IND,
     GA_NODE_IND_MOVE_LAST,
     GA_NODE_CONTRACT,
+    GA_NODE_IF,
     GA_NODE_ALLINDICES,
     GA_NODE_C_MATRIX,
     GA_NODE_X,
