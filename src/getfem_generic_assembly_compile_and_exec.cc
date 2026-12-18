@@ -2909,9 +2909,11 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: single contraction on two tensors");
 
       size_type ift1 = tc1.size() / (nn1*nn2*ii1*ii2*ii3);
-      size_type ift2 = tc2.size() / (nn1*nn2*ii3*ii4*ii5);
+      size_type ift2 = tc2.size() / (nn1*nn2*ii4*ii5*ii6);
 
-      size_type sn1 = ift2*ii4, sn2 = ift2*ii4*nn1*ii5;
+      // Strides of the two contracted indices in tc2
+      size_type nmin = inv_tc2 ? nn2 : nn1, nmax = inv_tc2 ? nn1 : nn2;
+      size_type sn1 = ift2*ii4, sn2 = ift2*ii4*nmin*ii5;
       if (inv_tc2) std::swap(sn1, sn2);
 
       base_tensor::iterator it = t.begin();
@@ -2927,7 +2929,7 @@ namespace getfem {
                       size_type ind1
                         = s+q*ift1+p*ift1*ii1*nn1+l*ift1*ii1*nn1*ii2*nn2;
                       size_type ind2
-                        = r+k*ift2+j*ift2*ii4*nn1+i*ift2*ii4*nn1*ii5*nn2;
+                        = r+k*ift2+j*ift2*ii4*nmin+i*ift2*ii4*nmin*ii5*nmax;
                       for (size_type n1 = 0; n1 < nn1; ++n1)
                         for (size_type n2 = 0; n2 < nn2; ++n2)
                           *it += tc1[ind1+n1*ift1*ii1+n2*ift1*ii1*nn1*ii2]
@@ -2958,9 +2960,11 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: single contraction on two tensors");
 
       size_type ift1 = tc1.size() / (nn1*nn2*ii1*ii2*ii3);
-      size_type ift2 = tc2.size() / (nn1*nn2*ii3*ii4*ii5);
+      size_type ift2 = tc2.size() / (nn1*nn2*ii4*ii5*ii6);
 
-      size_type sn1 = ift2*ii4, sn2 = ift2*ii4*nn1*ii5;
+      // Strides of the two contracted indices in tc2
+      size_type nmin = inv_tc2 ? nn2 : nn1, nmax = inv_tc2 ? nn1 : nn2;
+      size_type sn1 = ift2*ii4, sn2 = ift2*ii4*nmin*ii5;
       if (inv_tc2) std::swap(sn1, sn2);
 
       base_tensor::iterator it = t.begin();
@@ -2976,7 +2980,7 @@ namespace getfem {
                       size_type ind1
                         = s+q*ift1+p*ift1*ii1*nn1+l*ift1*ii1*nn1*ii2*nn2;
                       size_type ind2
-                        = r+k*ift2+j*ift2*ii4*nn1+i*ift2*ii4*nn1*ii5*nn2;
+                        = r+k*ift2+j*ift2*ii4*nmin+i*ift2*ii4*nmin*ii5*nmax;
                       for (size_type n1 = 0; n1 < nn1; ++n1)
                         for (size_type n2 = 0; n2 < nn2; ++n2)
                           *it += tc1[ind1+n1*ift1*ii1+n2*ift1*ii1*nn1*ii2]
@@ -9397,7 +9401,7 @@ namespace getfem {
             if (i < i2) ii3 *= child2->tensor_proper_size(i);
             if (i > i2) ii4 *= child2->tensor_proper_size(i);
           }
-          if (child1->test_function_type==1 && child2->test_function_type==2)
+          if (child1->test_function_type==2 && child2->test_function_type==1)
             pgai = std::make_shared<ga_instruction_contract_2_1_rev>
               (pnode->tensor(), child1->tensor(), child2->tensor(),
                indsize[0], ii1, ii2, ii3, ii4);
@@ -9424,7 +9428,7 @@ namespace getfem {
               ii5 *= child2->tensor_proper_size(i);
             if (i > i3 && i > i4) ii6 *= child2->tensor_proper_size(i);
           }
-          if (child1->test_function_type==1 && child2->test_function_type==2)
+          if (child1->test_function_type==2 && child2->test_function_type==1)
             pgai = std::make_shared<ga_instruction_contract_2_2_rev>
               (pnode->tensor(), child1->tensor(), child2->tensor(),
                nn1, nn2, ii1, ii2, ii3, ii4, ii5, ii6, i4 < i3);

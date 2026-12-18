@@ -1357,12 +1357,14 @@ namespace getfem {
           } else if (all_cte) {
             pnode->node_type = GA_NODE_CONSTANT;
             gmm::clear(pnode->tensor().as_vector());
-            size_type k = 0;
-            for (size_type i = 0, j = 0; i < child0->tensor().size(); ++i) {
-             pnode->tensor()[j] += child0->tensor()[i] * child1->tensor()[k];
-             ++j; if (j == pnode->tensor().size()) { j = 0; ++k; }
-            }
-            GMM_ASSERT1(k == child1->tensor().size(), "Internal error");
+            size_type s = s00 * s01;
+            size_type m0 = child0->tensor().size() / s;
+            size_type m1 = child1->tensor().size() / s;
+            for (size_type i = 0; i < m0; ++i)
+              for (size_type j = 0; j < m1; ++j)
+                for (size_type k = 0; k < s; ++k)
+                  pnode->tensor()[i+j*m0]
+                    += child0->tensor()[i+k*m0] * child1->tensor()[k+j*s];
             tree.clear_children(pnode);
           } else if (dim0 == 2 && dim1 == 2) {
             // Sym(A):Sym(B) = Sym(A):B, Skew(A):Skew(B) = Skew(A):B (B not
@@ -2564,9 +2566,11 @@ namespace getfem {
               if (i > i3 && i > i4) ii6 *= child2->tensor_proper_size(i);
             }
 
+            // Strides of the contracted indices i3 and i4 in child2
+            size_type nmin = (i3 < i4) ? nn1 : nn2, nmax = (i3 < i4) ? nn2 : nn1;
+            size_type m1 = ii4, m2 = ii4*nmin*ii5;
+            if (i3 > i4) std::swap(m1, m2);
             auto it = pnode->tensor().begin();
-            size_type m1 = ii4, m2 = ii4*nn1*ii5;
-            if (i3 < i4) std::swap(m1, m2);
             for (size_type i = 0; i < ii6; ++i)
               for (size_type j = 0; j < ii5; ++j)
                 for (size_type k = 0; k < ii4; ++k)
@@ -2575,7 +2579,7 @@ namespace getfem {
                       for (size_type p = 0; p < ii1; ++p, ++it) {
                         *it = scalar_type(0);
                         size_type q1 = p+m*ii1*nn1+l*ii1*nn1*ii2*nn2;
-                        size_type q2 = k+j*ii4*nn1+i*ii4*nn1*ii5*nn2;
+                        size_type q2 = k+j*ii4*nmin+i*ii4*nmin*ii5*nmax;
                         for (size_type n1 = 0; n1 < nn1; ++n1)
                           for (size_type n2 = 0; n2 < nn2; ++n2)
                             *it += child1->tensor()[q1+n1*ii1+n2*ii1*nn1*ii2]

@@ -369,3 +369,29 @@ for s1, s2 in (("Cof([1,2;2,4])", "[4,-2;-2,1]"),
   A = gf.asm('generic', mim, 0, "Norm_sqr(%s-%s)" % (s1, s2), -1, md)
   if (abs(A) > 1e-20):
     print("Wrong value of %s" % s1); exit(1)
+
+# Contractions of tensors of order 3 (constant or not, with test functions)
+md.add_initialized_data('A3', np.sin(np.arange(24.)))
+md.add_initialized_data('B3', np.cos(np.arange(24.)))
+A3 = np.sin(np.arange(24.)).reshape(2,3,4, order='F')
+B3 = np.cos(np.arange(24.)).reshape(3,4,2, order='F')
+for s, R in (("Reshape(A3,2,3,4):Reshape(B3,3,4,2)", np.einsum('ijk,jkl->il', A3, B3)),
+             ("Reshape(A3,2,3,4):Reshape(B3,3,4,2)(:,:,1)", np.einsum('ijk,jk->i', A3, B3[:,:,0])),
+             ("Contract(Reshape(A3,2,3,4),2,3,Reshape(B3,3,4,2),1,2)", np.einsum('ijk,jkl->il', A3, B3)),
+             ("Contract(Reshape(A3,2,3,4),3,2,Reshape(B3,4,3,2),1,2)", np.einsum('ijk,kjl->il', A3, B3.reshape(4,3,2, order='F'))),
+             ("Contract(Reshape(A3,2,3,4),1,3,Reshape(B3,3,4,2),3,2)", np.einsum('ijk,lki->jl', A3, B3))):
+  for f, c in (("", 1), ("*(X(1)+X(2))", 1)):
+    V = gf.asm('generic', mim, 0, s.replace(",2,3,4)", ",2,3,4)"+f, 1), -1, md)
+    if (np.abs(np.asarray(V).flatten() - R.flatten(order='F')).max() > 1e-12 * np.abs(R).max()):
+      print("Wrong contraction %s%s" % (s, f)); exit(1)
+md.add_initialized_data('c3', [1., 2., 3.])
+md.add_initialized_data('E6', np.arange(6.))
+for T1, T2 in (("Test_w", "Test2_w"), ("Test2_w", "Test_w")):
+  P = "(Grad_%s@c3)" % T1; Q = "((Grad_%s*Reshape(E6,2,3))@[1;-1])" % T2
+  B = gf.asm('generic', mim, 2, "[1;2].(Grad_%s*(Grad_%s*(Reshape(E6,2,3)*c3)))" % (T1, T2), -1, md).full()
+  for s in ("(%s:%s):[1,0;2,0]" % (P, Q), "Contract(%s,2,3,%s,1,2):[1,0;2,0]" % (P, Q),
+            "Contract(%s,3,2,Swap_indices(%s,1,2),1,2):[1,0;2,0]" % (P, Q),
+            "(Contract(Grad_%s,2,Grad_%s,1)*Reshape(E6,2,3)*c3).[1;2]" % (T1, T2)):
+    A = gf.asm('generic', mim, 2, s, -1, md).full()
+    if (np.abs(A - B).max() > 1e-12 * np.abs(B).max()):
+      print("Wrong assembly of %s" % s); exit(1)
