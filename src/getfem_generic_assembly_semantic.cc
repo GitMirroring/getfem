@@ -2709,6 +2709,25 @@ namespace getfem {
           pnode->node_type = GA_NODE_CONSTANT;
           pnode->test_function_type = 0;
           ga_init_levi_civita(pnode, n);
+        } else if (!(child0->name.compare("Diag"))) {
+          // Diag(v) = D.v and Diag(M) = D:M with D_{ijk} = 1 if i=j=k
+          size_type ord = child1->tensor_order();
+          size_type n = ord ? child1->tensor_proper_size(0) : 0;
+          if (ord == 0 || ord > 2
+              || (ord == 2 && child1->tensor_proper_size(1) != n))
+            ga_throw_error(pnode->expr, pnode->pos, "The argument of Diag "
+                           "should be a vector or a square matrix.");
+          child0->node_type = GA_NODE_CONSTANT;
+          child0->name.clear();
+          child0->test_function_type = 0;
+          child0->init_third_order_tensor(n, n, n);
+          gmm::clear(child0->tensor().as_vector());
+          for (size_type i = 0; i < n; ++i) child0->tensor()[i*(1+n+n*n)] = 1.;
+          pnode->node_type = GA_NODE_OP;
+          pnode->op_type = (ord == 1) ? GA_DOT : GA_COLON;
+          ga_node_analysis(tree, workspace, pnode, me, ref_elt_dim,
+                           eval_fixed_size, ignore_X, option);
+          return;
         } else if (!(child0->name.compare("Id"))) {
           bool valid = (child1->node_type == GA_NODE_CONSTANT);
           int n = valid ? int(round(child1->tensor()[0])) : -1;

@@ -592,12 +592,14 @@ Reshape a tensor
 
 The command ``Reshape(t, i, j, ...)`` reshapes the tensor ``t`` (which could be an expression). The only constraint is that the numbers of components have to be compatible. For instance ``Reshape(Grad_u, 1, meshdim)`` is equivalent to ``Grad_u'`` for u a scalar variable. Note that the order of the components remains unchanged; they are classically stored in Fortran order for compatibility with BLAS/LAPACK.
 
-Trace, Deviator, Sym and Skew operators
----------------------------------------
+Trace, Diag, Deviator, Sym and Skew operators
+---------------------------------------------
 
-Trace, Deviator, Sym and Skew operators are linear operators acting on square matrices:
+Trace, Diag, Deviator, Sym and Skew operators are linear operators acting on square matrices (and on vectors for Diag):
 
   - ``Trace(m)`` gives the trace (sum of diagonal components) of a square matrix ``m``.
+
+  - ``Diag(v)`` gives the diagonal matrix whose diagonal is the vector ``v``, and ``Diag(m)`` the vector of the diagonal components of a square matrix ``m``.
 
   - ``Deviator(m)`` gives the deviator of a square matrix ``m``. It is equivalent to ``m - Trace(m)*Id(n)/n``, where ``n`` is the number of rows (and columns) of ``m``.
 

@@ -395,3 +395,24 @@ for T1, T2 in (("Test_w", "Test2_w"), ("Test2_w", "Test_w")):
     A = gf.asm('generic', mim, 2, s, -1, md).full()
     if (np.abs(A - B).max() > 1e-12 * np.abs(B).max()):
       print("Wrong assembly of %s" % s); exit(1)
+
+# Diag
+for s1, s2 in (("Diag([1;2;3])", "[1,0,0;0,2,0;0,0,3]"),
+               ("Diag([1,2;3,4])", "[1;4]"),
+               ("Diag(Diag([1,2;3,4]))", "[1,0;0,4]")):
+  A = gf.asm('generic', mim, 0, "Norm_sqr(%s-%s)" % (s1, s2), -1, md)
+  if (abs(A) > 1e-20):
+    print("Wrong value of %s" % s1); exit(1)
+for s1, s2, order in (("Diag(Grad_w):[1;2]", "Grad_w:[1,0;0,2]", 0),
+                      ("Diag(Grad_w):[1;2]", "Grad_w:[1,0;0,2]", 1),
+                      ("Diag(w):Grad_Test_w", "w(1)*Grad_Test_w(1,1)+w(2)*Grad_Test_w(2,2)", 1),
+                      ("Norm_sqr(Diag(Grad_w))", "sqr(Grad_w(1,1))+sqr(Grad_w(2,2))", 2),
+                      ("Diag(Grad_w).Diag(Grad_Test_w)", "(Grad_w.*Id(2)):Grad_Test_w", 1),
+                      ("Diag(Grad_Test2_w).Diag(Grad_Test_w)",
+                       "(Grad_Test2_w.*Id(2)):Grad_Test_w", 2),
+                      ("Diag(Test2_w):Diag(Test_w)", "Test2_w.Test_w", 2)):
+  A = gf.asm('generic', mim, order, s1, -1, md)
+  B = gf.asm('generic', mim, order, s2, -1, md)
+  if order == 2: A = A.full(); B = B.full()
+  if (np.abs(A - B).max() > 1e-12 * max(1, np.abs(B).max())):
+    print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)

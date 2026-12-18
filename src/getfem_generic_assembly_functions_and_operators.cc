@@ -611,6 +611,7 @@ namespace getfem {
     SPEC_FUNCTIONS.insert("qdims");
     SPEC_FUNCTIONS.insert("Id");
     SPEC_FUNCTIONS.insert("Levi_Civita");
+    SPEC_FUNCTIONS.insert("Diag");
   }
 
   ga_spec_op_tab::ga_spec_op_tab() {
