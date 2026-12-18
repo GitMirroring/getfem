@@ -413,6 +413,26 @@ namespace getfem {
       ga_throw_error(pnode->expr, pnode->pos, "Invalid term");  \
   }
 
+  // Levi-Civita symbol of dimension n (tensor of order n)
+  static void ga_init_levi_civita(pga_tree_node pnode, size_type n) {
+    if (n == 1) { pnode->init_scalar_tensor(scalar_type(1)); return; }
+    bgeot::multi_index sizes(n);
+    std::fill(sizes.begin(), sizes.end(), n);
+    pnode->t.set_to_original();
+    pnode->t.adjust_sizes(sizes);
+    base_tensor &t = pnode->tensor();
+    std::vector<size_type> ind(n);
+    for (size_type k = 0; k < t.size(); ++k) {
+      for (size_type i = 0, r = k; i < n; ++i, r /= n) ind[i] = r % n;
+      int sign = 1; // sign of the permutation, 0 for a repeated index
+      for (size_type i = 0; i < n; ++i)
+        for (size_type j = i+1; j < n; ++j)
+          if (ind[i] == ind[j]) sign = 0;
+          else if (ind[i] > ind[j]) sign = -sign;
+      t[k] = scalar_type(sign);
+    }
+  }
+
   static void ga_node_analysis(ga_tree &tree,
                                const ga_workspace &workspace,
                                pga_tree_node pnode, const mesh &me,
@@ -1830,6 +1850,36 @@ namespace getfem {
           pnode->node_type = GA_NODE_OPERATOR;
           pnode->name = name;
           pnode->test_function_type = 0;
+        } else if (name.size() > 5 && name.compare(0, 5, "Curl_") == 0) {
+          // Curl of a vector field in 2D or 3D, rewritten
+          // Levi_Civita(N):(Grad_u'), or rotated gradient of a scalar
+          // field in 2D, Levi_Civita(2)*Grad_u
+          std::string grad_name = "Grad_" + name.substr(5), varname = name;
+          varname = varname.substr(5);
+          ga_parse_prefix_test(varname);
+          if (!(workspace.variable_exists(varname)))
+            ga_throw_error(pnode->expr, pnode->pos, "Unknown variable \""
+                           + varname + "\"");
+          size_type q = workspace.qdim(varname);
+          bool scalar_2d = (q == 1 && meshdim == 2);
+          if (!scalar_2d && (q != meshdim || (q != 2 && q != 3)))
+            ga_throw_error(pnode->expr, pnode->pos, "Curl is defined for "
+                           "vector fields in 2D or 3D and scalar fields in 2D");
+          pnode->node_type = GA_NODE_OP;
+          pnode->op_type = scalar_2d ? GA_MULT : GA_COLON;
+          pnode->name.clear();
+          tree.add_child(pnode, GA_NODE_CONSTANT);
+          pnode->children[0]->test_function_type = 0;
+          ga_init_levi_civita(pnode->children[0], meshdim);
+          tree.add_child(pnode, GA_NODE_NAME);
+          pnode->children[1]->name = grad_name;
+          if (!scalar_2d) {
+            tree.insert_node(pnode->children[1], GA_NODE_OP);
+            pnode->children[1]->op_type = GA_QUOTE;
+          }
+          ga_node_analysis(tree, workspace, pnode, me, ref_elt_dim,
+                           eval_fixed_size, ignore_X, option);
+          return;
         } else {
           // Search for a variable name with optional gradient, Hessian,
           // divergence or test functions
@@ -2646,6 +2696,15 @@ namespace getfem {
             for (size_type i = 0; i < mii.size(); ++i)
               pnode->tensor()[i] = scalar_type(mii[i]);
           }
+        } else if (!(child0->name.compare("Levi_Civita"))) {
+          bool valid = (child1->node_type == GA_NODE_CONSTANT);
+          int n = valid ? int(round(child1->tensor()[0])) : -1;
+          if (n <= 0 || n > 6 || child1->tensor_order() > 0)
+            ga_throw_error(pnode->expr, pnode->pos, "The argument of "
+                           "Levi_Civita should be an integer from 1 to 6.");
+          pnode->node_type = GA_NODE_CONSTANT;
+          pnode->test_function_type = 0;
+          ga_init_levi_civita(pnode, n);
         } else if (!(child0->name.compare("Id"))) {
           bool valid = (child1->node_type == GA_NODE_CONSTANT);
           int n = valid ? int(round(child1->tensor()[0])) : -1;

@@ -327,3 +327,25 @@ for s in ("Norm_sqr(Ball_projection(w, 0.3))",
   fd = (g1 - g2) / 2e-6
   if (np.abs(K @ d - fd).max() > 1e-6 * np.abs(fd).max()):
     print("Wrong second derivative of %s" % s); exit(1)
+
+# Curl and Levi-Civita symbol
+for s1, s2, order in (
+    ("sqr(Curl_w)", "sqr(Grad_w(2,1)-Grad_w(1,2))", 2),
+    ("Curl_w*Curl_Test_w", "(Grad_w(2,1)-Grad_w(1,2))*(Grad_Test_w(2,1)-Grad_Test_w(1,2))", 2),
+    ("Curl_u.[1;2]", "Grad_u(2)-2*Grad_u(1)", 1),
+    ("Levi_Civita(3)(3,1,2) - Levi_Civita(3)(1,3,2) + Levi_Civita(2)(1,2)", "3", 0)):
+  A = gf.asm('generic', mim, order, s1, -1, md)
+  B = gf.asm('generic', mim, order, s2, -1, md)
+  if order == 2: A = A.full(); B = B.full()
+  if (np.abs(A - B).max() > 1e-13 * max(1, np.abs(B).max())):
+    print("Wrong assembly of %s (order %d)" % (s1, order)); exit(1)
+m3 = gf.Mesh('regular simplices', *[np.linspace(0, 1, 3)]*3)
+mf3 = gf.MeshFem(m3, 3); mf3.set_classical_fem(2)
+mim3 = gf.MeshIm(m3, 4)
+md3 = gf.Model('real'); md3.add_fem_variable('z', mf3)
+md3.set_variable('z', md3.interpolation('[sin(X(2))*X(3); X(1)*X(1)*X(3); cos(X(1)+X(2))]', mf3))
+C = "[Grad_z(3,2)-Grad_z(2,3); Grad_z(1,3)-Grad_z(3,1); Grad_z(2,1)-Grad_z(1,2)]"
+A = gf.asm('generic', mim3, 2, "Curl_z.Curl_Test_z", -1, md3).full()
+B = gf.asm('generic', mim3, 2, C+"."+C.replace("Grad_z", "Grad_Test_z"), -1, md3).full()
+if (np.abs(A - B).max() > 1e-13 * np.abs(B).max()):
+  print("Wrong assembly of the curl in 3D"); exit(1)

@@ -1388,6 +1388,9 @@ namespace getfem {
     if (name.size() >= 4 && name.compare(0, 4, "Div_") == 0)
       return 2;
 
+    if (name.size() >= 5 && name.compare(0, 5, "Curl_") == 0)
+      return 2;
+
     if (name.size() >= 6 && name.compare(0, 6, "Test2_") == 0)
       return 2;
 

@@ -29,7 +29,7 @@ A specific weak form language has been developed to describe the weak formulatio
 
   - Test functions: Can be used with respect to any of the variables. They are identified by the prefix ``Test_`` followed by the corresponding variable name. For instance ``Test_u``, ``Test_v``, ``Test_p``, ``Test_pressure``, ``Test_electric_field``. For the tangent system, second order test functions are denoted ``Test2_`` followed by the variable name.
 
-  - Gradients: Spatial gradients of variables or test functions are identified by the prefix ``Grad_`` followed by the variable name or by ``Test_`` or ``Test2_`` followed itself by the variable name. This is available for FEM variables only. For instance ``Grad_u``, ``Grad_pressure``, ``Grad_electric_field`` and ``Grad_Test_u``, ``Grad_Test2_v``. For vector fields, ``Div_u`` and ``Div_Test_u`` are shortcuts for ``Trace(Grad_u)`` and ``Trace(Grad_Test_u)``, respectively.
+  - Gradients: Spatial gradients of variables or test functions are identified by the prefix ``Grad_`` followed by the variable name or by ``Test_`` or ``Test2_`` followed itself by the variable name. This is available for FEM variables only. For instance ``Grad_u``, ``Grad_pressure``, ``Grad_electric_field`` and ``Grad_Test_u``, ``Grad_Test2_v``. For vector fields, ``Div_u`` and ``Div_Test_u`` are shortcuts for ``Trace(Grad_u)`` and ``Trace(Grad_Test_u)``, respectively, and ``Curl_u`` and ``Curl_Test_u`` give the curl.
 
   - Hessians: The Hessian of a variable or test function is identified by the prefix ``Hess_`` followed by the variable name or by ``Test_`` or ``Test2_`` followed itself by the variable name. This is available for FEM variables only. For instance ``Hess_u``, ``Hess_v``, ``Hess_p``, ``Hess_Test2_v``, ``Hess_Test_p``, ``Hess_Test_pressure``.
 
@@ -43,7 +43,7 @@ A specific weak form language has been developed to describe the weak formulatio
 
   - A number of nonlinear operators: ``Norm(V)``, ``Det(M)``, ``Sym(M)``, ``Skew(M)``, ...
     
-  - Some constants: ``pi``, ``meshdim`` (the dimension of the current mesh), ``qdim(u)`` and ``qdims(u)`` the dimensions of the variable ``u`` (the size for fixed size variables and the dimension of the vector field for FEM variables), ``Id(n)`` the identity :math:`n\times n` matrix.
+  - Some constants: ``pi``, ``meshdim`` (the dimension of the current mesh), ``qdim(u)`` and ``qdims(u)`` the dimensions of the variable ``u`` (the size for fixed size variables and the dimension of the vector field for FEM variables), ``Id(n)`` the identity :math:`n\times n` matrix, ``Levi_Civita(n)`` the Levi-Civita symbol of order ``n``.
 
   - Parentheses can be used to change the order of the operations in a standard way. For instance ``(1+2)*4`` or ``(u+v)*Test_u`` are valid expressions.
 
@@ -395,6 +395,8 @@ Gradient
 
 The gradient of a variable or of test functions is identified by ``Grad_`` followed by the variable name or by ``Test_`` followed itself by the variable name. This is available for FEM variables (or constants) only. For instance ``Grad_u``, ``Grad_v``, ``Grad_p``, ``Grad_pressure``, ``Grad_electric_field`` and ``Grad_Test_u``, ``Grad_Test_v``, ``Grad_Test_p``, ``Grad_Test_pressure``, ``Grad_Test_electric_field``. The gradient is either a vector for scalar variables or a matrix for vector field variables. In the latter case, the first index corresponds to the vector field dimension and the second one to the index of the partial derivative. ``Div_u`` and ``Div_Test_u`` are optimized shortcuts for ``Trace(Grad_u)`` and ``Trace(Grad_Test_u)``, respectively.
 
+``Curl_u``, ``Curl_Test_u`` and ``Curl_Test2_u`` give the curl of a variable or of test functions: a vector of components :math:`\varepsilon_{ijk}\partial_j u_k` for a vector field in 3D, the scalar :math:`\partial_1 u_2 - \partial_2 u_1` for a vector field in 2D, and the vector :math:`(\partial_2 u, -\partial_1 u)` for a scalar field in 2D. They are rewritten with ``Grad_u`` and ``Levi_Civita(meshdim)`` (they cannot be used inside ``Interpolate``, ``Elementary_transformation``, ``Secondary_domain``, ``Xfem_plus`` and ``Xfem_minus``, where the curl has to be written with the gradient).
+
 Hessian
 -------
 
@@ -557,6 +559,8 @@ Constant expressions
   - ``meshdim``: the dimension of the current mesh (i.e. size of geometrical nodes)
   - ``timestep``: the main time step of the model on which this assembly string is evaluated (defined by ``model.set_time_step(dt)``). For a real model, it is a data of the model of size 1 (a reserved name), so that the terms using it are assembled again when the time step changes; for a complex model, a constant (its value when the expression is compiled). It does not work with pure workspaces.
   - ``Id(n)``: the identity matrix of size :math:`n\times n`. `n` should be an integer expression. For instance ``Id(meshdim)`` is allowed.
+
+  - ``Levi_Civita(n)``: the Levi-Civita symbol of order ``n`` (from 1 to 6), a tensor of order ``n`` whose component ``Levi_Civita(n)(i1,...,in)`` is the sign of the permutation ``(i1,...,in)`` of ``(1,...,n)``, and 0 if two indices are equal. For instance, the cross product of two vectors ``a`` and ``b`` of dimension 3 is ``Contract(Levi_Civita(3), 2, 3, a@b, 1, 2)``.
   - ``qdim(u)``: the total dimension of the variable ``u`` (i.e. the size for fixed size variables and the total dimension of the vector/tensor field for FEM variables)
   - ``qdims(u)``: the dimensions of the variable ``u`` (i.e. the size for fixed size variables and the vector of dimensions of the vector/tensor field for FEM variables)
 
