@@ -903,10 +903,16 @@ namespace getfem {
           for (size_type i = c_size; i < size1.size(); ++i)
             if (size1[i] != 1) compatible = false;
 
-          if (!compatible)
+          if (!compatible) {
+            // a < b and a > b ... are expanded in IS_POSITIVE(b-a) ...
+            pga_tree_node pf = pnode->parent;
+            bool comparison = pf && pf->node_type == GA_NODE_PARAMS
+              && pf->children[0]->name.compare(0, 3, "IS_") == 0;
             ga_throw_error(pnode->expr, pnode->pos,
-                           "Addition or substraction of expressions of "
-                           "different sizes: " << size0 << " != " << size1);
+                           (comparison ? "Comparison" : "Addition or "
+                            "subtraction") << " of expressions of different "
+                           "sizes:" << ga_describe_operands(pnode));
+          }
           if (child0->test_function_type || child1->test_function_type) {
             switch (option) {
             case 0: case 2:
@@ -1023,7 +1029,8 @@ namespace getfem {
 
           if (!compatible)
             ga_throw_error(pnode->expr, pnode->pos,
-                           "Arguments of different sizes for .* or ./");
+                           "Arguments of different sizes for .* or ./:"
+                           << ga_describe_operands(pnode));
 
           if (pnode->op_type == GA_DOTDIV && child1->test_function_type)
             ga_throw_error(pnode->expr, pnode->pos,
@@ -1290,10 +1297,9 @@ namespace getfem {
 
           if (s0 != s1)
             ga_throw_error(pnode->expr, pnode->pos,
-                           "Dot product of expressions of different sizes."
-                           << "(" << s0 << " != " << s1 << "). "
-                           << " Sizes of operands: " << size0
-                           << " and " << size1);
+                           "Dot product: the last index of the first operand "
+                           "and the first index of the second one should "
+                           "have the same size:" << ga_describe_operands(pnode));
          if (dim0 <= 1 && dim1 <= 1) pnode->symmetric_op = true;
           pnode->mult_test(child0, child1);
           if (dim0 > 1 || dim1 > 1) {
@@ -1332,12 +1338,10 @@ namespace getfem {
           size_type s10 = (dim1 == 0) ? 1 : child1->tensor_proper_size(0);
           size_type s11 = (dim1 <  2) ? 1 : child1->tensor_proper_size(1);
           if (s00 != s10 || s01 != s11)
-            ga_throw_error(pnode->expr, pnode->pos, "Frobenius product "
-                           "of expressions of different sizes ("
-                           << s00 << "," << s01 << " != " << s10 << ","
-                           << s11 << ")."
-                           << " Sizes of arguments (last two): " << size0
-                           << " and " << size1);
+            ga_throw_error(pnode->expr, pnode->pos, "Frobenius product: "
+                           "the last two indices of the first operand and "
+                           "the first two of the second one should have the "
+                           "same sizes:" << ga_describe_operands(pnode));
           if (child0->tensor_order() <= 2 && child1->tensor_order() <= 2)
             pnode->symmetric_op = true;
           pnode->mult_test(child0, child1);
@@ -1460,8 +1464,7 @@ namespace getfem {
             if (n != child1->tensor().size(0))
               ga_throw_error(pnode->expr, pnode->pos,
                              "Incompatible sizes in matrix-vector "
-                             "multiplication (" << n << " != "
-                             << child1->tensor().size(0) << ").");
+                             "multiplication:" << ga_describe_operands(pnode));
             pnode->init_vector_tensor(m);
             gmm::clear(pnode->tensor().as_vector());
             for (size_type i = 0; i < m; ++i)
@@ -1474,8 +1477,7 @@ namespace getfem {
             if (n != child1->tensor().size(0))
               ga_throw_error(pnode->expr, pnode->pos,
                              "Incompatible sizes in matrix-matrix "
-                             "multiplication (" << n << " != "
-                             << child1->tensor().size(0) << ").");
+                             "multiplication:" << ga_describe_operands(pnode));
             pnode->init_matrix_tensor(m,p);
             gmm::clear(pnode->tensor().as_vector());
             for (size_type i = 0; i < m; ++i)
@@ -1490,9 +1492,7 @@ namespace getfem {
             if (o != child1->tensor().size(0) || p != child1->tensor().size(1))
               ga_throw_error(pnode->expr, pnode->pos,
                              "Incompatible sizes in tensor-matrix "
-                             "multiplication (" << o << "," << p << " != "
-                             << child1->tensor().size(0) << ","
-                             << child1->tensor().size(1) << ").");
+                             "multiplication:" << ga_describe_operands(pnode));
             pnode->init_matrix_tensor(m,n);
             gmm::clear(pnode->tensor().as_vector());
             for (size_type i = 0; i < m; ++i)
@@ -1502,7 +1502,8 @@ namespace getfem {
                     pnode->tensor()(i,j) += child0->tensor()(i,j,k,l)
                                             * child1->tensor()(k,l);
           } else ga_throw_error(pnode->expr, pnode->pos,
-                                 "Unauthorized multiplication.");
+                                 "Unauthorized multiplication:"
+                                 << ga_describe_operands(pnode));
           tree.clear_children(pnode);
         } else {
           pnode->mult_test(child0, child1);
@@ -1527,8 +1528,7 @@ namespace getfem {
             if (n != child1->tensor_proper_size(0))
               ga_throw_error(pnode->expr, pnode->pos,
                              "Incompatible sizes in matrix-vector "
-                             "multiplication (" << n << " != "
-                             << child1->tensor_proper_size(0) << ").");
+                             "multiplication:" << ga_describe_operands(pnode));
           } else if (child0->tensor_order() == 2 &&
                      child1->tensor_order() == 2) {
             size_type m = child0->tensor_proper_size(0);
@@ -1538,8 +1538,7 @@ namespace getfem {
             if (n != child1->tensor_proper_size(0))
               ga_throw_error(pnode->expr, pnode->pos,
                              "Incompatible sizes in matrix-matrix "
-                             "multiplication (" << n << " != "
-                             << child1->tensor_proper_size(0) << ").");
+                             "multiplication:" << ga_describe_operands(pnode));
           }
           else if (pnode->children[0]->tensor_order() == 4 &&
                    pnode->children[1]->tensor_order() == 2) {
@@ -1552,11 +1551,10 @@ namespace getfem {
                 p != child1->tensor_proper_size(1))
               ga_throw_error(pnode->expr, pnode->pos,
                              "Incompatible sizes in tensor-matrix "
-                             "multiplication (" << o << "," << p << " != "
-                             << child1->tensor_proper_size(0) << ","
-                             << child1->tensor_proper_size(1) << ").");
+                             "multiplication:" << ga_describe_operands(pnode));
           } else ga_throw_error(pnode->expr, pnode->pos,
-                                "Unauthorized multiplication.");
+                                "Unauthorized multiplication:"
+                                << ga_describe_operands(pnode));
           pnode->t.adjust_sizes(mi);
           // Simplifications
           if (child0->tensor_is_zero() || child1->tensor_is_zero()) {
@@ -2777,7 +2775,8 @@ namespace getfem {
         if (!(OP.result_size(args, mi)))
           ga_throw_error(pnode->expr, pnode->pos,
                          "Wrong number or wrong size of arguments for the "
-                         "call of nonlinear operator " + child0->name);
+                         "call of nonlinear operator " << child0->name << ":"
+                         << ga_describe_operands(pnode, 1));
 
         pnode->test_function_type = 0;
 

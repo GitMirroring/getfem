@@ -1340,6 +1340,52 @@ namespace getfem {
     str.precision(prec);
   }
 
+  // For error messages: "  expr is a 2x2 matrix (with Test_u)", with the
+  // proper sizes of the node and its test functions
+  std::string ga_describe_operand(const pga_tree_node pnode) {
+    std::stringstream ss, se;
+    size_type n = pnode->tensor_order();
+    if (pnode->node_type == GA_NODE_CONSTANT && n == 2) { // rows, as [1,2;3,4]
+      se << "[";
+      for (size_type i = 0; i < pnode->tensor_proper_size(0); ++i)
+        for (size_type j = 0; j < pnode->tensor_proper_size(1); ++j)
+          se << (j ? "," : (i ? ";" : "")) << pnode->tensor()(i,j);
+      se << "]";
+    } else
+      ga_print_node(pnode, se);
+    std::string e = se.str();
+    if (e.size() > 60) e = e.substr(0, 57) + "...";
+    ss << "  " << e << " is ";
+    if (n == 0) ss << "a scalar";
+    else if (n == 1) ss << "a vector of size " << pnode->tensor_proper_size(0);
+    else if (n == 2) ss << "a " << pnode->tensor_proper_size(0) << "x"
+                        << pnode->tensor_proper_size(1) << " matrix";
+    else {
+      ss << "a tensor of sizes (";
+      for (size_type i = 0; i < n; ++i)
+        ss << (i ? "," : "") << pnode->tensor_proper_size(i);
+      ss << ")";
+    }
+    size_type t = pnode->test_function_type;
+    if (t != size_type(-1) && t > 0) {
+      ss << " (with ";
+      if (t & 1) ss << "Test_" << pnode->name_test1;
+      if (t == 3) ss << " and ";
+      if (t & 2) ss << "Test2_" << pnode->name_test2;
+      ss << ")";
+    }
+    return ss.str();
+  }
+
+  // The children of pnode from the first one
+  std::string ga_describe_operands(const pga_tree_node pnode,
+                                   size_type first) {
+    std::string r;
+    for (size_type i = first; i < pnode->children.size(); ++i)
+      r += "\n" + ga_describe_operand(pnode->children[i]);
+    return r;
+  }
+
   std::string ga_tree_to_string(const ga_tree &tree) {
     std::stringstream str;
     str.precision(16);
@@ -1559,7 +1605,8 @@ namespace getfem {
             delete pnode_old;
           } else { // Macro with parameters
             if (gam.nb_params()+1 != pnode->children.size())
-              ga_throw_error(pnode->expr, pnode->pos,
+              ga_throw_error(pnode->children[0]->expr,
+                             pnode->children[0]->pos,
                              "Bad number of parameters in the use of macro '"
                              << gam.name() << "'. Expected " << gam.nb_params()
                              << " found " << pnode->children.size()-1 << ".");

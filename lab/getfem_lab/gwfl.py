@@ -253,7 +253,7 @@ def explain(expr, error, text):
         if echoed.startswith("Def ") and ":=" in echoed:
             where = f"in the macro {echoed[4:echoed.index(':=')].strip()}: "
         lines = lines[last + 1:]
-    msg = " ".join(l.strip() for l in lines).strip()
+    msg = "; ".join(l.strip() for l in lines).replace(":; ", ": ").strip()  # operands on their lines
     if not msg and error:
         msg = error.split(" : ", 1)[-1].strip().splitlines()[-1].strip()
     msg = (msg or "invalid expression").rstrip(".")

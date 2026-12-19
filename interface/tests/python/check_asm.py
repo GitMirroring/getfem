@@ -479,8 +479,8 @@ try:
   print("No error for a wrong expression"); exit(1)
 except Exception as e:
   lines = e.args[0].splitlines()
-  if lines[-3:-1] != ["Grad_w:Grad_Test_w + Test_w", "-------------------^"] \
-     or "different sizes" not in lines[-1]:
+  if lines[-5:-3] != ["Grad_w:Grad_Test_w + Test_w", "-------------------^"] \
+     or "different sizes" not in lines[-3]:
     print("Wrong error message: %s" % e.args[0]); exit(1)
 md.add_macro('Sym_of(v)', 'Sym(v)')
 try:
@@ -491,3 +491,14 @@ except Exception as e:
   if lines[-6:-1] != ["1 + Sym_of(w)", "----^", "in the expansion of the macro:",
                       "Def Sym_of(v):=Sym(v)", "---------------^"]:
     print("Wrong error message: %s" % e.args[0]); exit(1)
+for s, order, msg in (("Grad_w:Grad_Test_u", 1, ["  Grad_w is a 2x2 matrix",
+                                                  "  Grad_Test_u is a vector of size 2 (with Test_u)"]),
+                      ("w > Id(2)", 0, ["Comparison of expressions of different sizes:",
+                                        "  w is a vector of size 2", "  [1,0;0,1] is a 2x2 matrix"]),
+                      ("Grad_w*Grad_Test_w", 1, ["  Grad_w*Grad_Test_w is a 2x2 matrix (with Test_w)"])):
+  try:
+    gf.asm('generic', mim, order, s, -1, md)
+    print("No error for %s" % s); exit(1)
+  except Exception as e:
+    if e.args[0].splitlines()[-len(msg):] != msg:
+      print("Wrong error message: %s" % e.args[0]); exit(1)

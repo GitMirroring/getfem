@@ -543,6 +543,11 @@ namespace getfem {
   void ga_print_node(const pga_tree_node pnode, std::ostream &str);
   // The same for the whole tree, the result is a std::string
   std::string ga_tree_to_string(const ga_tree &tree);
+  // For error messages: "  expr is a 2x2 matrix (with Test_u)", for a node
+  // or for the children of a node from the first one
+  std::string ga_describe_operand(const pga_tree_node pnode);
+  std::string ga_describe_operands(const pga_tree_node pnode,
+                                   size_type first = 0);
 
   // Syntax analysis of an assembly string. Conversion to a tree.
   // No semantic analysis is done. The tree can be inconsistent.

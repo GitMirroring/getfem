@@ -3014,7 +3014,7 @@ def failed(what, exc):
     # caret under the error, then the message
     lines = [l for l in str(exc).splitlines() if l.strip()]
     k = max((k for k, l in enumerate(lines) if '^' in l and set(l.strip()) <= set('-^')), default=None)
-    text = ' '.join(lines[k + 1:]) if k is not None and k + 1 < len(lines) else str(exc)
+    text = '; '.join(l.strip() for l in lines[k + 1:]).replace(':; ', ': ') if k is not None and k + 1 < len(lines) else str(exc)
     sys.exit(f"{what}: {' '.join(text.split())}")
 
 

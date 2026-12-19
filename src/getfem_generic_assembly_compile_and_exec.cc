@@ -11044,9 +11044,10 @@ namespace getfem {
                 break;
               }
               case 1: {
-                GMM_ASSERT1(root->tensor_proper_size() == 1,
-                            "Invalid vector or tensor quantity. An order 1 "
-                            "weak form has to be a scalar quantity");
+                if (root->tensor_proper_size() != 1)
+                  ga_throw_error(root->expr, root->pos, "An order 1 weak "
+                                 "form has to be a scalar:\n"
+                                 << ga_describe_operand(root));
                 const mesh_fem * const
                   mf = workspace.associated_mf(root->name_test1);
                 const im_data * const
@@ -11130,9 +11131,10 @@ namespace getfem {
                 break;
               }
               case 2: {
-                GMM_ASSERT1(root->tensor_proper_size() == 1,
-                            "Invalid vector or tensor quantity. An order 2 "
-                            "weak form has to be a scalar quantity");
+                if (root->tensor_proper_size() != 1)
+                  ga_throw_error(root->expr, root->pos, "An order 2 weak "
+                                 "form has to be a scalar:\n"
+                                 << ga_describe_operand(root));
                 const mesh_fem *mf1=workspace.associated_mf(root->name_test1),
                                *mf2=workspace.associated_mf(root->name_test2);
                 const im_data
