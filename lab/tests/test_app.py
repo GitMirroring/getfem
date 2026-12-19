@@ -359,6 +359,9 @@ def test_qtplotter_without_pyvistaqt():
         return
     r = subprocess.run([sys.executable, "-c", _QTPLOTTER_CHECK], env=env, capture_output=True, text=True,
                        timeout=120)
+    if r.returncode < 0 and "vtkOpenGL" in r.stderr:     # killed in VTK's OpenGL: offscreen GL unusable
+        import pytest
+        pytest.skip("VTK cannot render offscreen here: " + r.stderr.strip().splitlines()[-1])
     assert "QTPLOTTER OK" in r.stdout, r.stderr[-3000:]
 
 
