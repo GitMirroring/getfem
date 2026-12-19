@@ -207,6 +207,8 @@ namespace getfem {
 
   void ga_throw_error_msg(pstring expr, size_type pos,
                           const std::string &msg) {
+    std::stringstream ss;
+    ss << "Error in GWFL expression:\n";
     int length_before = 70, length_after = 70;
     if (expr && expr->size()) {
       int first = std::max(0, int(pos)-length_before);
@@ -218,17 +220,18 @@ namespace getfem {
         last = std::min(int(pos)+length_after
                         +(length_before+length_after-last+first),
                         int(expr->size()));
-      if (first > 0) cerr << "...";
-      cerr << expr->substr(first, last-first);
-      if (last < int(expr->size())) cerr << "...";
-      cerr << endl;
-      if (first > 0) cerr << "   ";
+      if (first > 0) ss << "...";
+      ss << expr->substr(first, last-first);
+      if (last < int(expr->size())) ss << "...";
+      ss << "\n";
+      if (first > 0) ss << "   ";
       if (int(pos) > first)
-        cerr << std::setfill ('-') << std::setw(int(pos)-first) << '-'
-             << std::setfill (' ');
-      cerr << "^" << endl;
+        ss << std::setfill ('-') << std::setw(int(pos)-first) << '-'
+           << std::setfill (' ');
+      ss << "^\n";
     }
-    cerr << msg << endl;
+    ss << msg;
+    throw gmm::gmm_error(ss.str());
   }
 
   //=========================================================================

@@ -472,3 +472,13 @@ md.add_initialized_data('A_eig', A.flatten())
 V = gf.asm('generic', mim, 0, "Eig_sym(Reshape(A_eig,3,3))", -1, md)/gf.asm('generic', mim, 0, "1", -1, md)
 if np.abs(V - np.linalg.eigvalsh(A)).max() > 1e-12:
   print("Wrong value of Eig_sym"); exit(1)
+
+# GWFL errors: the expression, the caret and the message are in the exception
+try:
+  gf.asm('generic', mim, 1, "Grad_w:Grad_Test_w + Test_w", -1, md)
+  print("No error for a wrong expression"); exit(1)
+except Exception as e:
+  lines = e.args[0].splitlines()
+  if lines[-3:-1] != ["Grad_w:Grad_Test_w + Test_w", "-------------------^"] \
+     or "different sizes" not in lines[-1]:
+    print("Wrong error message: %s" % e.args[0]); exit(1)

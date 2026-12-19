@@ -1690,7 +1690,7 @@ _MISSING_OBJECT = re.compile(r"Bad command name: (\w+)")
 
 
 _EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(Error|Exception|Interrupt)\b.*:")
-_NOISE_LINE = re.compile(r"^(Level \d+ Warning|Trace \d+ in)\b")
+_NOISE_LINE = re.compile(r"^((Level \d+ Warning|Trace \d+ in)\b|-*\^$)")
 
 
 @dataclass

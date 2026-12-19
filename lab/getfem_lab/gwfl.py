@@ -235,9 +235,12 @@ def is_caret(line):
     return "^" in line and set(line.strip()) <= set("-^")
 
 def explain(expr, error, text):
-    """GetFEM prints the expression, a line with a caret under the error, and
-    the message. The expression may be a macro, rather than the user's one."""
+    """GetFEM gives the expression, a line with a caret under the error, and
+    the message, in the exception (on stderr for older versions). The
+    expression may be a macro, rather than the user's one."""
     lines = [l.rstrip() for l in text.splitlines() if l.strip() and "exception caught" not in l]
+    if not any(is_caret(l) for l in lines) and error:
+        lines = [l.rstrip() for l in error.splitlines() if l.strip()]
     where = ""
     col = None
     i = next((k for k, l in enumerate(lines) if is_caret(l)), None)

@@ -212,14 +212,14 @@ namespace getfem {
     GA_NODE_ZERO};
 
   typedef std::shared_ptr<std::string> pstring;
-  // Print error message indicating the position in the assembly string
-  void ga_throw_error_msg(pstring expr, size_type pos,
-                          const std::string &msg);
+  // Throw a gmm_error whose message shows the expression, the position
+  // of the error in it and msg
+  [[noreturn]] void ga_throw_error_msg(pstring expr, size_type pos,
+                                       const std::string &msg);
 
 # define ga_throw_error(expr, pos, msg)               \
   { std::stringstream ss; ss << msg;                  \
     ga_throw_error_msg(expr, pos, ss.str());          \
-    GMM_ASSERT1(false, "Error in assembly string" );  \
   }
 
   // Structure for the tensor associated with a tree node

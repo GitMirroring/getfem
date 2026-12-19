@@ -3010,7 +3010,11 @@ def load(state):
 
 
 def failed(what, exc):
-    sys.exit(f"{what}: {' '.join(str(exc).split())}")
+    # a GWFL error gives the expression, a caret under the error, the message
+    lines = [l for l in str(exc).splitlines() if l.strip()]
+    k = next((k for k, l in enumerate(lines) if '^' in l and set(l.strip()) <= set('-^')), None)
+    text = ' '.join(lines[k + 1:]) if k is not None and k + 1 < len(lines) else str(exc)
+    sys.exit(f"{what}: {' '.join(text.split())}")
 
 
 for state, out in REQUEST.get('files', []):            # the fields of expressions
