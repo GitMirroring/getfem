@@ -443,3 +443,32 @@ for mimc, mdc, v, n in ((mim, md, "w", 2), (mim3, md3, "z", 3)):
     if order == 2: P1 = P1[I]; P2 = P2[I]
     if np.abs(D - (P1 - P2) / (2*h)).max() > 1e-6 * np.abs(D).max():
       print("Wrong derivative of %s" % s); exit(1)
+
+# Second derivatives of Expm, Logm, Sqrtm and Powm, Eig_sym
+for mimc, mdc, v, n in ((mim, md, "w", 2), (mim3, md3, "z", 3)):
+  F = "(Id(%d)+Grad_%s/4)" % (n, v); C = "(%s'*%s)" % (F, F)
+  M = "[1,2;3,4]" if n == 2 else "[1,2,3;4,5,6;7,8,9]"
+  for s in ("Norm_sqr(Powm(C, 0.5)-Sqrtm(C))", "Norm_sqr(Powm(C, 2)-C*C)",
+            "Norm_sqr(Powm(C, -1)-Inv(C))", "Norm_sqr(Expm(Logm(C))-C)"):
+    if gf.asm('generic', mimc, 0, s.replace("C", C), -1, mdc) > 1e-24:
+      print("Wrong value of %s" % s); exit(1)
+  W0 = mdc.variable(v); dW = np.sin(np.arange(W0.size)); h = 1e-5
+  I = mdc.interval_of_variable(v); I = slice(I[0], I[0] + I[1])
+  for W in (W0, 0*W0):  # 0*W0: C = Id, eigenvalues all equal
+    mdc.set_variable(v, W)
+    for s in ("Trace(Expm(C/2))+Expm(C/2):M", "Trace(Logm(C))+Logm(C):M",
+              "Trace(Sqrtm(C))+Sqrtm(C):M", "Trace(Powm(C, 1.7))+Powm(C, -0.6):M",
+              "Norm_sqr(Polar_U(F)-Id(n))"):
+      s = s.replace("C", C).replace("F", F).replace("M", M).replace("Id(n)", "Id(%d)" % n)
+      D = gf.asm('generic', mimc, 2, s, -1, mdc).full()[I, I] @ dW
+      mdc.set_variable(v, W + h*dW); P1 = gf.asm('generic', mimc, 1, s, -1, mdc)[I]
+      mdc.set_variable(v, W - h*dW); P2 = gf.asm('generic', mimc, 1, s, -1, mdc)[I]
+      mdc.set_variable(v, W)
+      if np.abs(D - (P1 - P2) / (2*h)).max() > 1e-6 * np.abs(D).max():
+        print("Wrong second derivative of %s" % s); exit(1)
+  mdc.set_variable(v, W0)
+A = np.array([[4., 1., 2.], [1., -3., 0.5], [2., 0.5, 1.]])
+md.add_initialized_data('A_eig', A.flatten())
+V = gf.asm('generic', mim, 0, "Eig_sym(Reshape(A_eig,3,3))", -1, md)/gf.asm('generic', mim, 0, "1", -1, md)
+if np.abs(V - np.linalg.eigvalsh(A)).max() > 1e-12:
+  print("Wrong value of Eig_sym"); exit(1)

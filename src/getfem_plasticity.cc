@@ -478,9 +478,12 @@ namespace getfem {
   //=========================================================================
   // Spectral computation of the matrix exponential, logarithm and square
   // root of a symmetric matrix A = Q diag(lambda) Q^T and of their derivatives
-  // (Daleckii-Krein formula): for any (non necessarily symmetric) E,
-  //   Df(A)[E] = Q (F o (Q^T E Q)) Q^T,  F_pq = f[lambda_p, lambda_q]
-  // with the divided differences f[a,b] = (f(a)-f(b))/(a-b), f[a,a] = f'(a).
+  // (Daleckii-Krein formula): for any (non necessarily symmetric) E, E',
+  //   Df(A)[E] = Q (F o (Q^T E Q)) Q^T,  F_pq = f[lambda_p, lambda_q],
+  //   D2f(A)[E,E']_ij = sum_pqr Q_ip Q_jr f[lambda_p, lambda_q, lambda_r]
+  //                              (E^_pq E'^_qr + E'^_pq E^_qr), E^ = Q^T E Q
+  // with the divided differences f[a,b] = (f(a)-f(b))/(a-b), f[a,a] = f'(a),
+  // f[a,b,c] = (f[a,b]-f[b,c])/(a-c), f[a,a,a] = f''(a)/2.
   // Used for symmetric matrices of size N <= 3, the general algorithms of
   // Expm and Logm being used otherwise. Matrices are stored column-wise in
   // fixed arrays.
@@ -554,7 +557,8 @@ namespace getfem {
   static scalar_type sqrt_divided_difference(scalar_type a, scalar_type b)
   { return scalar_type(1) / (sqrt(a) + sqrt(b)); }
 
-  enum spectral_function { SPECTRAL_EXP, SPECTRAL_LOG, SPECTRAL_SQRT };
+  enum spectral_function { SPECTRAL_EXP, SPECTRAL_LOG, SPECTRAL_SQRT,
+                           SPECTRAL_EIG };
 
   static scalar_type spectral_f(spectral_function f, scalar_type x) {
     switch (f) {
@@ -573,6 +577,39 @@ namespace getfem {
     }
   }
 
+  // f''(x)
+  static scalar_type spectral_d2f(spectral_function f, scalar_type x) {
+    switch (f) {
+    case SPECTRAL_LOG: return scalar_type(-1) / (x*x);
+    case SPECTRAL_SQRT: return scalar_type(-1) / (scalar_type(4)*x*sqrt(x));
+    default: return exp(x);
+    }
+  }
+
+  // Second divided difference f[a,b,c]. Values closer than 1E-5 times the
+  // scale of the function are replaced by their mean: the error is of
+  // second order (1E-10) and the cancellation error stays around 1E-11.
+  static scalar_type spectral_d2f(spectral_function f, scalar_type a,
+                                  scalar_type b, scalar_type c) {
+    if (a > b) std::swap(a, b);
+    if (b > c) std::swap(b, c);
+    if (a > b) std::swap(a, b);
+    scalar_type scale = std::max(gmm::abs(a), gmm::abs(c));
+    if (f == SPECTRAL_EXP) scale = std::max(scale, scalar_type(1));
+    const scalar_type delta = scalar_type(1E-5) * scale;
+    if (c - a < delta)
+      return spectral_d2f(f, (a + b + c) / scalar_type(3)) / scalar_type(2);
+    if (b - a < delta) {
+      scalar_type m = (a + b) / scalar_type(2);
+      return (spectral_df(f, m, c) - spectral_df(f, m, m)) / (c - m);
+    }
+    if (c - b < delta) {
+      scalar_type m = (b + c) / scalar_type(2);
+      return (spectral_df(f, m, m) - spectral_df(f, a, m)) / (m - a);
+    }
+    return (spectral_df(f, a, b) - spectral_df(f, b, c)) / (a - c);
+  }
+
   // Spectral data of a symmetric matrix of size N <= 3 for the function f.
   // Returns false if the matrix is too large, not symmetric, or not
   // positive definite for the logarithm and the square root. The last
@@ -585,7 +622,7 @@ namespace getfem {
     static thread_local struct {
       size_type N = 0; bool ok = false;
       scalar_type arg[9]; small_spectral_data sd;
-    } cache[3]; // one for each function (used alternately)
+    } cache[4]; // one for each function (used alternately)
     auto &last = cache[f];
     if (last.N == N && std::equal(arg.begin(), arg.begin() + N*N, last.arg))
       { sd = last.sd; return last.ok; }
@@ -605,7 +642,7 @@ namespace getfem {
       for (size_type i = 0; i <= j; ++i)
         a[i+N*j] = a[j+N*i] = (arg[i+N*j] + arg[j+N*i]) / scalar_type(2);
     symmetric_jacobi_eigen(a, sd);
-    if (f != SPECTRAL_EXP)
+    if (f == SPECTRAL_LOG || f == SPECTRAL_SQRT)
       for (size_type i = 0; i < N; ++i)
         if (!(sd.lambda[i] > scalar_type(0))) return false;
     last.ok = true; last.sd = sd;
@@ -660,6 +697,62 @@ namespace getfem {
           }
   }
 
+  // result(i,j,k,l,m,n) = d^2 f(A)_ij / d A_kl d A_mn
+  //   = S(i,j,k,l,m,n) + S(i,j,m,n,k,l) with
+  //   S(i,j,k,l,m,n) = sum_pqr f[lambda_p, lambda_q, lambda_r]
+  //                            T(i,k,p) T(l,m,q) T(j,n,r)
+  // computed by successive contractions on r, q and p.
+  static void spectral_second_derivative(const small_spectral_data &sd,
+                                         spectral_function f,
+                                         base_tensor &result) {
+    const size_type N = sd.N, N2 = N*N, N4 = N2*N2;
+    const scalar_type *q = sd.q;
+    scalar_type F[27], T[27], G[243], H[729], S[729];
+    for (size_type r = 0; r < N; ++r)
+      for (size_type qq = 0; qq < N; ++qq)
+        for (size_type p = 0; p < N; ++p)
+          F[p+N*qq+N2*r] = spectral_d2f(f, sd.lambda[p], sd.lambda[qq],
+                                        sd.lambda[r]);
+    for (size_type p = 0; p < N; ++p)
+      for (size_type k = 0; k < N; ++k)
+        for (size_type i = 0; i < N; ++i)
+          T[i+N*k+N2*p] = q[i+N*p] * q[k+N*p];
+    // G(jn,p,q) = sum_r F(p,q,r) T(jn,r)
+    for (size_type pq = 0; pq < N2; ++pq)
+      for (size_type jn = 0; jn < N2; ++jn) {
+        scalar_type v(0);
+        for (size_type r = 0; r < N; ++r) v += F[pq+N2*r] * T[jn+N2*r];
+        G[jn+N2*pq] = v;
+      }
+    // H(jn,lm,p) = sum_q T(lm,q) G(jn,p,q)
+    for (size_type p = 0; p < N; ++p)
+      for (size_type lm = 0; lm < N2; ++lm)
+        for (size_type jn = 0; jn < N2; ++jn) {
+          scalar_type v(0);
+          for (size_type qq = 0; qq < N; ++qq)
+            v += T[lm+N2*qq] * G[jn+N2*(p+N*qq)];
+          H[jn+N2*lm+N4*p] = v;
+        }
+    // S(ik,jn,lm) = sum_p T(ik,p) H(jn,lm,p)
+    for (size_type jnlm = 0; jnlm < N4; ++jnlm)
+      for (size_type ik = 0; ik < N2; ++ik) {
+        scalar_type v(0);
+        for (size_type p = 0; p < N; ++p) v += T[ik+N2*p] * H[jnlm+N4*p];
+        S[ik+N2*jnlm] = v;
+      }
+    auto Sv = [&](size_type i, size_type j, size_type k, size_type l,
+                  size_type m, size_type n)
+      { return S[i+N*k+N2*(j+N*n)+N4*(l+N*m)]; };
+    auto it = result.begin();
+    for (size_type n = 0; n < N; ++n)
+      for (size_type m = 0; m < N; ++m)
+        for (size_type l = 0; l < N; ++l)
+          for (size_type k = 0; k < N; ++k)
+            for (size_type j = 0; j < N; ++j)
+              for (size_type i = 0; i < N; ++i, ++it)
+                *it = Sv(i, j, k, l, m, n) + Sv(i, j, m, n, k, l);
+  }
+
 
   // Matrix exponential
   struct matrix_exponential_operator : public ga_nonlinear_operator {
@@ -698,10 +791,14 @@ namespace getfem {
                         "failed to converge");
     }
 
-    // Second derivative : not implemented
-    void second_derivative(const arg_list &, size_type, size_type,
-                           base_tensor &) const {
-      GMM_ASSERT1(false, "Sorry, second derivative not implemented");
+    // Second derivative: only for symmetric matrices of size N <= 3
+    void second_derivative(const arg_list &args, size_type, size_type,
+                           base_tensor &result) const {
+      small_spectral_data sd;
+      GMM_ASSERT1(spectral_data(*args[0], SPECTRAL_EXP, sd), "Sorry, second "
+                  "derivative of Expm only implemented for symmetric matrices "
+                  "of size 3 at most");
+      spectral_second_derivative(sd, SPECTRAL_EXP, result);
     }
   };
 
@@ -748,10 +845,14 @@ namespace getfem {
                         "failed to converge");
     }
 
-    // Second derivative : not implemented
-    void second_derivative(const arg_list &, size_type, size_type,
-                           base_tensor &) const {
-      GMM_ASSERT1(false, "Sorry, second derivative not implemented");
+    // Second derivative: only for symmetric matrices of size N <= 3
+    void second_derivative(const arg_list &args, size_type, size_type,
+                           base_tensor &result) const {
+      small_spectral_data sd;
+      GMM_ASSERT1(spectral_data(*args[0], SPECTRAL_LOG, sd), "Sorry, second "
+                  "derivative of Logm only implemented for symmetric matrices "
+                  "of size 3 at most with positive eigenvalues");
+      spectral_second_derivative(sd, SPECTRAL_LOG, result);
     }
   };
 
@@ -781,11 +882,41 @@ namespace getfem {
       spectral_derivative(sd, SPECTRAL_SQRT, result);
     }
 
-    // Second derivative : not implemented
-    void second_derivative(const arg_list &, size_type, size_type,
-                           base_tensor &) const {
-      GMM_ASSERT1(false, "Sorry, second derivative not implemented");
+    void second_derivative(const arg_list &args, size_type, size_type,
+                           base_tensor &result) const {
+      small_spectral_data sd;
+      GMM_ASSERT1(spectral_data(*args[0], SPECTRAL_SQRT, sd), "Sqrtm: the "
+                  "matrix should be symmetric positive definite");
+      spectral_second_derivative(sd, SPECTRAL_SQRT, result);
     }
+  };
+
+
+  // Eigenvalues of a symmetric matrix of size N <= 3, in increasing order.
+  // Not differentiable where eigenvalues coincide, so no derivative.
+  struct symmetric_eigenvalues_operator : public ga_nonlinear_operator {
+    bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
+      if (args.size() != 1 || args[0]->sizes().size() != 2
+          || args[0]->sizes()[0] != args[0]->sizes()[1]
+          || args[0]->sizes()[0] > 3) return false;
+      ga_init_vector(sizes, args[0]->sizes()[0]);
+      return true;
+    }
+
+    void value(const arg_list &args, base_tensor &result) const {
+      small_spectral_data sd;
+      GMM_ASSERT1(spectral_data(*args[0], SPECTRAL_EIG, sd), "Eig_sym: the "
+                  "matrix should be symmetric");
+      std::sort(sd.lambda, sd.lambda + sd.N);
+      std::copy(sd.lambda, sd.lambda + sd.N, result.begin());
+    }
+
+    void derivative(const arg_list &, size_type, base_tensor &) const
+    { GMM_ASSERT1(false, "Eig_sym is not differentiable"); }
+
+    void second_derivative(const arg_list &, size_type, size_type,
+                           base_tensor &) const
+    { GMM_ASSERT1(false, "Eig_sym is not differentiable"); }
   };
 
 
@@ -800,6 +931,10 @@ namespace getfem {
                                 std::make_shared<matrix_logarithm_operator>());
     PREDEF_OPERATORS.add_method("Sqrtm",
                                std::make_shared<matrix_square_root_operator>());
+    PREDEF_OPERATORS.add_method("Eig_sym",
+                           std::make_shared<symmetric_eigenvalues_operator>());
+    // Power of a symmetric positive definite matrix
+    ga_define_predefined_macro("Powm(A, a)", "Expm(a*Logm(A))");
     // Polar decomposition F = R U, U symmetric positive definite
     ga_define_predefined_macro("Polar_U(F)", "Sqrtm(F'*F)");
     ga_define_predefined_macro("Polar_R(F)", "F*Inv(Sqrtm(F'*F))");

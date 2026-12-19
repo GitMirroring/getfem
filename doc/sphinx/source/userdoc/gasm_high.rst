@@ -640,7 +640,13 @@ GWFL provides some predefined nonlinear operators. Each nonlinear operator is av
 
   - ``Logm(m)`` gives the logarithm of a square matrix ``m``.
 
-  - ``Sqrtm(m)`` gives the square root of a symmetric positive definite matrix ``m`` of size 1, 2 or 3. Its second derivative is not available.
+  - ``Sqrtm(m)`` gives the square root of a symmetric positive definite matrix ``m`` of size 1, 2 or 3.
+
+  - ``Powm(m, a)`` gives the power ``a`` of a symmetric positive definite matrix ``m``. It is a predefined macro for ``Expm(a*Logm(m))``. For instance, the sum of the powers ``alpha`` of the principal stretches, used in the Ogden laws, is ``Trace(Powm(C, alpha/2))`` with ``C`` the right Cauchy-Green tensor.
+
+  The second derivatives of ``Expm``, ``Logm``, ``Sqrtm`` and ``Powm`` are available for symmetric matrices of size 3 at most, including when eigenvalues coincide, so that they can be used in potential energies. For other matrices, only the first derivative of ``Expm`` and ``Logm`` is available.
+
+  - ``Eig_sym(m)`` gives the eigenvalues, in increasing order, of a symmetric matrix ``m`` of size 1, 2 or 3. It is not differentiable where eigenvalues coincide, so that it has no derivative. It is intended for postprocessing or criteria evaluated on data. Smooth functions of the eigenvalues should be written with the functions of matrices above.
 
   - ``Polar_U(m)`` and ``Polar_R(m)`` give the factors of the polar decomposition ``m = Polar_R(m)*Polar_U(m)`` of an invertible matrix ``m`` of size 1, 2 or 3, where ``Polar_U(m) = Sqrtm(m'*m)`` is symmetric positive definite and ``Polar_R(m) = m*Inv(Polar_U(m))`` is orthogonal (a rotation if ``Det(m) > 0``).
 
@@ -699,7 +705,7 @@ Note that a macro defined at the beginning of an assembly string is only defined
 Some macros are predefined in all model and ga_workspace objects:
 
   - ``Hess(u)`` and ``Div(u)``, giving ``Hess_u`` and ``Div_u``,
-  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)``, ``Matrix_j2(m)``, ``Ball_projection(v, r)``, ``Von_Mises_projection(m, s)``, ``Polar_U(m)`` and ``Polar_R(m)`` (see :ref:`ud-gasm-high-nonlinear-op`),
+  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)``, ``Matrix_j2(m)``, ``Ball_projection(v, r)``, ``Von_Mises_projection(m, s)``, ``Powm(m, a)``, ``Polar_U(m)`` and ``Polar_R(m)`` (see :ref:`ud-gasm-high-nonlinear-op`),
   - ``Right_Cauchy_Green(F)``, ``Left_Cauchy_Green(F)``, ``Green_Lagrangian(F)`` and ``Cauchy_stress_from_PK2(sigma, Grad_u)`` (see :ref:`ud-model-nonlinear-elasticity`).
   - the potentials and second Piola-Kirchhoff tensors of the hyperelastic laws, for instance ``Saint_Venant_Kirchhoff_PK2(Grad_u, params)`` (see :ref:`ud-model-nonlinear-elasticity`).
 
