@@ -443,7 +443,7 @@ PROPERTIES = {
 # Saved views of a result field (models[k].graphics): their display settings;
 # a missing key takes the default value.
 GRAPHIC_DEFAULTS = {"component": None, "warp": True, "scale": None, "isolines": 0, "bands": False,
-                    "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "axes": False,
+                    "cmap": None, "range": None, "arrows": None, "cut": None, "edges": True, "axes": False,
                     "layers": [], "section": None, "font_size": 12}
 # The section of a 3D field by a plane {"mode", "origin": [x, y, z], "normal": [nx, ny, nz]}: clip
 # (the part behind the plane, the normal pointing to the part removed) or slice (the section only;

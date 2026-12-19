@@ -17,8 +17,8 @@ result field selected, its form sets:
 * the deformed shape, with its scale factor (displacements);
 * the colormap and the color range (empty bounds: the range of the values);
 * isolines, evenly spaced in the range, and color bands;
-* the edges of the elements over the field (*mesh edges*, also the **Edges**
-  button of the view);
+* the edges of the elements over the field (*mesh edges*, shown by default,
+  also the **Edges** button of the view);
 * the coordinate axes around the field, graduated (*axes*);
 * the font size of the labels of the color bar (*Font size*, 12 pt by
   default), the title and the axes in proportion;

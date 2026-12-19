@@ -914,7 +914,7 @@ class MainWindow(QMainWindow):
         try:
             view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False),
                     "cmap": s.get("cmap"), "clim": s.get("range"), "arrows": s.get("arrows"),
-                    "cut": s.get("cut"), "edges": bool(s.get("edges", False)), "axes": bool(s.get("axes")),
+                    "cut": s.get("cut"), "edges": bool(s["edges"]), "axes": bool(s.get("axes")),
                     "layers": s.get("layers") or [], "section": s.get("section"), "font_size": s.get("font_size")}
             times = self.result_times(mname)
             labels = self.result_labels.get(mname)
@@ -1955,7 +1955,7 @@ class MainWindow(QMainWindow):
         s = E.graphic_settings(md["graphics"][gi] if gi is not None else None)
         view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False), "cmap": s.get("cmap"),
                 "clim": s.get("range"), "arrows": s.get("arrows"), "cut": s.get("cut"),
-                "edges": bool(s.get("edges", False)), "layers": s.get("layers") or [],
+                "edges": bool(s["edges"]), "layers": s.get("layers") or [],
                 "section": s.get("section"), "font_size": s.get("font_size")}
         try:
             self.viewer.show_field(file, name, s.get("component"), None, 1.0,

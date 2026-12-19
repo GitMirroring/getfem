@@ -350,7 +350,7 @@ class Viewer(QWidget):
         self._build_result_bar(layout)
         self._build_section_bar(layout)
         self._build_time_bar(layout)
-        self.edges = {"mesh": True, "field": False}   # element edges, per kind of display
+        self.edges = {"mesh": True, "field": True}   # element edges, per kind of display
         self._last = None
         self._shown_key = None
         self.plane_3d = False      # a profile drawn on its plane in the 3D view (else flat)
