@@ -255,8 +255,12 @@ namespace getfem {
 
     size_type test0 = n0->test_function_type, test1 = n1->test_function_type;
     if (test0 && test1 && (test0 == test1 || test0 >= 3 || test1 >= 3))
-      ga_throw_error(expr, pos,
-                     "Incompatibility of test functions in product.");
+      ga_throw_error(expr, pos, "Product of two factors with test functions "
+                     "of the same order:\n" << ga_describe_operand(n0)
+                     << "\n" << ga_describe_operand(n1) << "\nA term of "
+                     "order 1 is linear in one test function (Test_u); a term "
+                     "of order 2 in two, one of each order (Test_u and "
+                     "Test2_v).");
     GMM_ASSERT1(test0 != size_type(-1) && test1 != size_type(-1),
                 "internal error");
 

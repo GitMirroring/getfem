@@ -433,6 +433,53 @@ namespace getfem {
     }
   }
 
+  // Optimal string alignment distance, ignoring the case
+  static size_type ga_name_distance(const std::string &a,
+                                    const std::string &b) {
+    size_type m = a.size(), n = b.size();
+    std::vector<std::vector<size_type>> d(m+1, std::vector<size_type>(n+1));
+    auto eq = [&](size_type i, size_type j)
+      { return std::tolower(a[i]) == std::tolower(b[j]); };
+    for (size_type i = 0; i <= m; ++i) d[i][0] = i;
+    for (size_type j = 0; j <= n; ++j) d[0][j] = j;
+    for (size_type i = 1; i <= m; ++i)
+      for (size_type j = 1; j <= n; ++j) {
+        d[i][j] = std::min({d[i-1][j] + 1, d[i][j-1] + 1,
+                            d[i-1][j-1] + (eq(i-1, j-1) ? 0 : 1)});
+        if (i > 1 && j > 1 && eq(i-1, j-2) && eq(i-2, j-1))
+          d[i][j] = std::min(d[i][j], d[i-2][j-2] + 1);
+      }
+    return d[m][n];
+  }
+
+  // For an unknown name: the closest variable, data, function or operator,
+  // or else the list of the variables and data if they are few
+  static std::string ga_unknown_name_hint(const std::string &name,
+                                          const ga_workspace &workspace) {
+    std::set<std::string> vars, names;
+    workspace.variable_names(vars);
+    names = vars;
+    for (const auto &f : dal::singleton<ga_predef_function_tab>::instance(0))
+      names.insert(f.first);
+    for (const auto &o : dal::singleton<ga_predef_operator_tab>::instance(0).tab)
+      names.insert(o.first);
+    const ga_spec_function_tab &spec
+      = dal::singleton<ga_spec_function_tab>::instance(0);
+    names.insert(spec.begin(), spec.end());
+
+    size_type dmax = (name.size() <= 4) ? 1 : 2, dbest = dmax + 1;
+    std::string best;
+    for (const std::string &n : names) {
+      size_type d = ga_name_distance(name, n);
+      if (d < dbest) { dbest = d; best = n; }
+    }
+    if (!best.empty()) return " Did you mean \"" + best + "\"?";
+    if (vars.empty() || vars.size() > 10) return "";
+    std::string r = " The variables and data are: ";
+    for (const std::string &v : vars) r += (r.back() == ' ' ? "" : ", ") + v;
+    return r + ".";
+  }
+
   static void ga_node_analysis(ga_tree &tree,
                                const ga_workspace &workspace,
                                pga_tree_node pnode, const mesh &me,
@@ -903,6 +950,11 @@ namespace getfem {
           for (size_type i = c_size; i < size1.size(); ++i)
             if (size1[i] != 1) compatible = false;
 
+          if (child0->test_function_type != child1->test_function_type)
+            ga_throw_error(pnode->expr, pnode->pos, "Addition or subtraction "
+                           "of terms with different test functions (each "
+                           "term should have the same test functions):"
+                           << ga_describe_operands(pnode));
           if (!compatible) {
             // a < b and a > b ... are expanded in IS_POSITIVE(b-a) ...
             pga_tree_node pf = pnode->parent;
@@ -931,8 +983,10 @@ namespace getfem {
 
           if (child0->test_function_type != child1->test_function_type ||
               (!compatible && option != 2))
-            ga_throw_error(pnode->expr, pnode->pos, "Addition or substraction "
-                           "of incompatible test functions");
+            ga_throw_error(pnode->expr, pnode->pos, "Addition or subtraction "
+                           "of terms with different test functions (each "
+                           "term should have the same test functions):"
+                           << ga_describe_operands(pnode));
           if (all_cte) {
             pnode->node_type = GA_NODE_CONSTANT;
             pnode->test_function_type = 0;
@@ -1889,7 +1943,8 @@ namespace getfem {
 
           if (!(workspace.variable_exists(name)))
             ga_throw_error(pnode->expr, pnode->pos, "Unknown variable, "
-                           "function, operator or data \"" + name + "\"");
+                           "function, operator or data \"" + name + "\"."
+                           << ga_unknown_name_hint(name, workspace));
 
           if (pnode->der1)
             ga_throw_error(pnode->expr, pnode->pos, "Derivative is for "

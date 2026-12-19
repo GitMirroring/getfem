@@ -531,6 +531,10 @@ namespace getfem {
 
     bool variable_exists(const std::string &name) const;
 
+    // Names of the variables and data of the workspace, its model and its
+    // parent workspace (for error messages)
+    void variable_names(std::set<std::string> &names) const;
+
     bool is_internal_variable(const std::string &name) const;
 
     const std::string &variable_in_group(const std::string &group_name,

@@ -502,3 +502,14 @@ for s, order, msg in (("Grad_w:Grad_Test_u", 1, ["  Grad_w is a 2x2 matrix",
   except Exception as e:
     if e.args[0].splitlines()[-len(msg):] != msg:
       print("Wrong error message: %s" % e.args[0]); exit(1)
+for s, order, last in (("Grad_ww:Grad_Test_w", 1, 'Unknown variable, function, operator or data "ww". Did you mean "w"?'),
+                       ("Sqrt(2)*Test_u", 1, 'Unknown variable, function, operator or data "Sqrt". Did you mean "sqrt"?'),
+                       ("Test_w.Test_w", 1, "A term of order 1 is linear in one test function (Test_u); a term "
+                        "of order 2 in two, one of each order (Test_u and Test2_v)."),
+                       ("1 + Test_u", 1, "  Test_u is a scalar (with Test_u)")):
+  try:
+    gf.asm('generic', mim, order, s, -1, md)
+    print("No error for %s" % s); exit(1)
+  except Exception as e:
+    if e.args[0].splitlines()[-1] != last:
+      print("Wrong error message: %s" % e.args[0]); exit(1)

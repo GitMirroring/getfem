@@ -153,6 +153,16 @@ namespace getfem {
       (variables.find(name) != variables.end());
   }
 
+  void ga_workspace::variable_names(std::set<std::string> &names) const {
+    if (md) {
+      model::varnamelist vl;
+      md->variable_list(vl);
+      names.insert(vl.begin(), vl.end());
+    }
+    if (parent_workspace) parent_workspace->variable_names(names);
+    for (const auto &v : variables) names.insert(v.first);
+  }
+
   bool ga_workspace::variable_group_exists(const std::string &name) const {
     return (variable_groups.find(name) != variable_groups.end()) ||
       (md && md->variable_group_exists(name)) ||
