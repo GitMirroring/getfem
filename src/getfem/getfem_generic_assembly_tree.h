@@ -211,7 +211,16 @@ namespace getfem {
     GA_NODE_XFEM_MINUS_DIVERG_TEST,
     GA_NODE_ZERO};
 
-  typedef std::shared_ptr<std::string> pstring;
+  // Text of an expression, for error messages. For the nodes coming from
+  // the expansion of a macro, the text of the macro definition, with the
+  // expression and the position of the call.
+  struct ga_expression_text {
+    std::string text;
+    std::shared_ptr<const ga_expression_text> caller;
+    size_type caller_pos = 0;
+    ga_expression_text(const std::string &t) : text(t) {}
+  };
+  typedef std::shared_ptr<const ga_expression_text> pstring;
   // Throw a gmm_error whose message shows the expression, the position
   // of the error in it and msg
   [[noreturn]] void ga_throw_error_msg(pstring expr, size_type pos,

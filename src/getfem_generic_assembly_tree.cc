@@ -205,30 +205,43 @@ namespace getfem {
   // Error handling
   //=========================================================================
 
-  void ga_throw_error_msg(pstring expr, size_type pos,
-                          const std::string &msg) {
-    std::stringstream ss;
-    ss << "Error in GWFL expression:\n";
+  // Writes the text with a caret under the position, in a window of about
+  // 140 characters around it
+  static void ga_write_position(std::stringstream &ss, const std::string &text,
+                                size_type pos) {
     int length_before = 70, length_after = 70;
-    if (expr && expr->size()) {
-      int first = std::max(0, int(pos)-length_before);
-      int last = std::min(int(pos)+length_after, int(expr->size()));
-      if (last - first < length_before+length_after)
+    int first = std::max(0, int(pos)-length_before);
+    int last = std::min(int(pos)+length_after, int(text.size()));
+    if (last - first < length_before+length_after)
       first = std::max(0, int(pos)-length_before
                        -(length_before+length_after-last+first));
-      if (last - first < length_before+length_after)
-        last = std::min(int(pos)+length_after
-                        +(length_before+length_after-last+first),
-                        int(expr->size()));
-      if (first > 0) ss << "...";
-      ss << expr->substr(first, last-first);
-      if (last < int(expr->size())) ss << "...";
-      ss << "\n";
-      if (first > 0) ss << "   ";
-      if (int(pos) > first)
-        ss << std::setfill ('-') << std::setw(int(pos)-first) << '-'
-           << std::setfill (' ');
-      ss << "^\n";
+    if (last - first < length_before+length_after)
+      last = std::min(int(pos)+length_after
+                      +(length_before+length_after-last+first),
+                      int(text.size()));
+    if (first > 0) ss << "...";
+    ss << text.substr(first, last-first);
+    if (last < int(text.size())) ss << "...";
+    ss << "\n";
+    if (first > 0) ss << "   ";
+    if (int(pos) > first)
+      ss << std::setfill ('-') << std::setw(int(pos)-first) << '-'
+         << std::setfill (' ');
+    ss << "^\n";
+  }
+
+  void ga_throw_error_msg(pstring expr, size_type pos,
+                          const std::string &msg) {
+    // From the expression of the user to the innermost macro
+    std::vector<std::pair<pstring, size_type>> chain;
+    for (; expr; pos = expr->caller_pos, expr = expr->caller)
+      chain.emplace(chain.begin(), expr, pos);
+    std::stringstream ss;
+    ss << "Error in GWFL expression:\n";
+    for (size_type i = 0; i < chain.size(); ++i) {
+      if (i > 0) ss << "in the expansion of the macro:\n";
+      if (chain[i].first->text.size())
+        ga_write_position(ss, chain[i].first->text, chain[i].second);
     }
     ss << msg;
     throw gmm::gmm_error(ss.str());
@@ -1485,6 +1498,40 @@ namespace getfem {
     }
   }
 
+  // Text of a node of an expanded macro: the same, called at caller_pos in
+  // caller (for the nodes of the macros it calls, at the end of the chain)
+  static pstring ga_called_text
+  (const pstring &text, const pstring &caller, size_type caller_pos,
+   std::map<const ga_expression_text *, pstring> &done) {
+    if (!text) return text;
+    auto it = done.find(text.get());
+    if (it != done.end()) return it->second;
+    auto called = std::make_shared<ga_expression_text>(text->text);
+    if (text->caller) {
+      called->caller = ga_called_text(text->caller, caller, caller_pos, done);
+      called->caller_pos = text->caller_pos;
+    } else {
+      called->caller = caller;
+      called->caller_pos = caller_pos;
+    }
+    done[text.get()] = called;
+    return called;
+  }
+
+  static void ga_set_macro_caller
+  (pga_tree_node pnode, const pstring &caller, size_type caller_pos,
+   std::map<const ga_expression_text *, pstring> &done) {
+    pnode->expr = ga_called_text(pnode->expr, caller, caller_pos, done);
+    for (pga_tree_node child : pnode->children)
+      ga_set_macro_caller(child, caller, caller_pos, done);
+  }
+
+  static void ga_set_macro_caller(pga_tree_node pnode,
+                                  const pga_tree_node pcall) {
+    std::map<const ga_expression_text *, pstring> done;
+    ga_set_macro_caller(pnode, pcall->expr, pcall->pos, done);
+  }
+
   static void ga_expand_macro(ga_tree &tree, pga_tree_node pnode,
                               const ga_macro_dictionary &macro_dict) {
     if (!pnode) return;
@@ -1506,6 +1553,7 @@ namespace getfem {
             pga_tree_node pnode_old = pnode->children[0];
             pnode->children[0] = nullptr;
             tree.copy_node(gam.tree().root, pnode->children[0]);
+            ga_set_macro_caller(pnode->children[0], pnode_old);
             pnode->children[0]->parent = pnode_old->parent;
             GMM_ASSERT1(pnode_old->children.empty(), "Internal error");
             delete pnode_old;
@@ -1519,6 +1567,7 @@ namespace getfem {
             pga_tree_node pnode_old = pnode;
             pnode = nullptr;
             tree.copy_node(gam.tree().root, pnode);
+            ga_set_macro_caller(pnode, pnode_old->children[0]);
             pnode->parent = pnode_old->parent;
             if (pnode_old->parent)
               pnode_old->parent->replace_child(pnode_old, pnode);
@@ -1543,6 +1592,7 @@ namespace getfem {
       pga_tree_node pnode_old = pnode;
       pnode = nullptr;
       tree.copy_node(gam.tree().root, pnode);
+      ga_set_macro_caller(pnode, pnode_old);
       pnode->parent = pnode_old->parent;
       if (pnode_old->parent)
         pnode_old->parent->replace_child(pnode_old, pnode);
@@ -1650,14 +1700,15 @@ namespace getfem {
   // Macro name(u) giving name_u, for instance Hess(u) -> Hess_u
   static ga_macro prefix_macro(const std::string &name) {
     ga_tree tree;
-    pstring s = std::make_shared<std::string>(name + "_u");
-    tree.add_name(s->c_str(), s->size(), 0, s);
+    pstring s = std::make_shared<ga_expression_text>(name + "_u");
+    tree.add_name(s->text.c_str(), s->text.size(), 0, s);
     tree.root->name = "u";
     tree.root->op_type = GA_NAME;
     tree.root->node_type = GA_NODE_MACRO_PARAM;
     tree.root->nbc1 = 0;
-    tree.root->nbc2 = ga_parse_prefix_operator(*s);
-    tree.root->nbc3 = ga_parse_prefix_test(*s);
+    std::string n = s->text;
+    tree.root->nbc2 = ga_parse_prefix_operator(n);
+    tree.root->nbc3 = ga_parse_prefix_test(n);
     return ga_macro(name, tree, 1);
   }
 
@@ -1789,7 +1840,7 @@ namespace getfem {
 
     for (;;) {
 
-      t_type = ga_get_token(*expr, pos, token_pos, token_length);
+      t_type = ga_get_token(expr->text, pos, token_pos, token_length);
 
       switch (state) {
 
@@ -1797,7 +1848,7 @@ namespace getfem {
         switch (t_type) {
         case GA_SCALAR:
           {
-            char *endptr; const char *nptr = &((*expr)[token_pos]);
+            char *endptr; const char *nptr = &(expr->text[token_pos]);
             scalar_type s_read = ::strtod(nptr, &endptr);
             if (endptr == nptr)
               ga_throw_error(expr, token_pos, "Bad numeric format.");
@@ -1810,7 +1861,7 @@ namespace getfem {
           state = 2; break;
 
         case GA_NAME:
-          tree.add_name(&((*expr)[token_pos]), token_length, token_pos, expr);
+          tree.add_name(&(expr->text[token_pos]), token_length, token_pos, expr);
           state = 2; break;
 
         case GA_MINUS: // unary -
@@ -1843,19 +1894,19 @@ namespace getfem {
         case GA_DEF:
           {
             ga_macro gam;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "Macro definition should begin with macro name");
-            gam.name() = std::string(&((*expr)[token_pos]), token_length);
+            gam.name() = std::string(&(expr->text[token_pos]), token_length);
             if (ga_check_name_validity(gam.name()))
               ga_throw_error(expr, pos-1, "Invalid macro name.")
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             std::vector<std::string> params;
             if (t_type == GA_LPAR) {
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               while (t_type == GA_NAME) {
-                params.push_back(std::string(&((*expr)[token_pos]),
+                params.push_back(std::string(&(expr->text[token_pos]),
                                              token_length));
                 if (ga_check_name_validity(params.back()))
                   ga_throw_error(expr, pos-1, "Invalid macro parameter name.");
@@ -1863,14 +1914,14 @@ namespace getfem {
                   if (params.back().compare(params[i]) == 0)
                     ga_throw_error(expr, pos-1,
                                    "Invalid repeated macro parameter name.");
-                t_type = ga_get_token(*expr, pos, token_pos, token_length);
+                t_type = ga_get_token(expr->text, pos, token_pos, token_length);
                 if (t_type == GA_COMMA)
-                  t_type = ga_get_token(*expr, pos, token_pos, token_length);
+                  t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               }
               if (t_type != GA_RPAR)
                 ga_throw_error(expr, pos-1,
                               "Missing right parenthesis in macro definition.");
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             }
             if (t_type != GA_COLON_EQ)
               ga_throw_error(expr, pos-1, "Missing := for macro definition.");
@@ -1900,45 +1951,45 @@ namespace getfem {
           {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_INTERPOLATE;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1, "Missing interpolate arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "First argument of Interpolate should be a "
                              "variable, test function, X or Normal.");
-            tree.current_node->name = std::string(&((*expr)[token_pos]),
+            tree.current_node->name = std::string(&(expr->text[token_pos]),
                                                   token_length);
             if (tree.current_node->name.compare("Grad") == 0) {
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               if (t_type != GA_LPAR)
                 ga_throw_error(expr, pos-1, "Missing Grad argument.");
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               if (t_type != GA_NAME)
                 ga_throw_error(expr, pos,
                         "Argument of Grad should be a variable name, here.");
-              tree.current_node->name = std::string(&((*expr)[token_pos]),
+              tree.current_node->name = std::string(&(expr->text[token_pos]),
                                                   token_length);
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               if (t_type != GA_RPAR)
                 ga_throw_error(expr, pos-1,
                   "The sole argument of Grad should be a variable name, here.");
               tree.current_node->name = "Grad_" + tree.current_node->name;
             }
 
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_COMMA)
               ga_throw_error(expr, pos, "Bad format for Interpolate "
                              "arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "Second argument of Interpolate should be a "
                              "transformation name.");
             tree.current_node->interpolate_name
-              = std::string(&((*expr)[token_pos]), token_length);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              = std::string(&(expr->text[token_pos]), token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_RPAR)
               ga_throw_error(expr, pos-1, "Missing a parenthesis after "
                              "interpolate arguments.");
@@ -1950,40 +2001,40 @@ namespace getfem {
           {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_INTERPOLATE_DERIVATIVE;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1,
                              "Missing Interpolate_derivative arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "First argument of Interpolate should the "
                              "interpolate transformation name ");
             tree.current_node->interpolate_name_der
-              = std::string(&((*expr)[token_pos]), token_length);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              = std::string(&(expr->text[token_pos]), token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_COMMA)
               ga_throw_error(expr, pos, "Bad format for Interpolate_derivative "
                              "arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "Second argument of Interpolate should be a "
                              "variable name.");
             tree.current_node->name
-              = std::string(&((*expr)[token_pos]), token_length);
+              = std::string(&(expr->text[token_pos]), token_length);
 
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             tree.current_node->interpolate_name = "";
             if (t_type == GA_COMMA) {
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               if (t_type != GA_NAME)
                 ga_throw_error(expr, pos,
                                "Third argument of Interpolate should be a "
                                "interpolate transformation name.");
               tree.current_node->interpolate_name
-                = std::string(&((*expr)[token_pos]), token_length);
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+                = std::string(&(expr->text[token_pos]), token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             }
             if (t_type != GA_RPAR)
               ga_throw_error(expr, pos-1, "Missing a parenthesis after "
@@ -1996,42 +2047,42 @@ namespace getfem {
           {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_ELEMENTARY;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1,
                              "Missing Elementary_transformation arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "First argument of Elementary_transformation "
                              "should be a variable or a test function.");
-            tree.current_node->name = std::string(&((*expr)[token_pos]),
+            tree.current_node->name = std::string(&(expr->text[token_pos]),
                                                   token_length);
             tree.current_node->elementary_target = tree.current_node->name;
 
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_COMMA)
               ga_throw_error(expr, pos, "Bad format for "
                              "Elementary_transformation arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "Second argument of Elementary_transformation "
                              "should be a transformation name.");
             tree.current_node->elementary_name
-              = std::string(&((*expr)[token_pos]), token_length);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              = std::string(&(expr->text[token_pos]), token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
 
             if (t_type == GA_COMMA) {
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
               if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "Third argument of Elementary_transformation "
                              "should be a variable or data name.");
 
               tree.current_node->elementary_target =
-                std::string(&((*expr)[token_pos]), token_length);
-              t_type = ga_get_token(*expr, pos, token_pos, token_length);
+                std::string(&(expr->text[token_pos]), token_length);
+              t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             }
 
             if (t_type != GA_RPAR)
@@ -2045,18 +2096,18 @@ namespace getfem {
           {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_SECONDARY_DOMAIN;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1,"Missing Secondary_domain arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "First argument of Secondary_domain should be a "
                              "variable, test function, X or Normal.");
-            tree.current_node->name = std::string(&((*expr)[token_pos]),
+            tree.current_node->name = std::string(&(expr->text[token_pos]),
                                                   token_length);
             tree.current_node->interpolate_name =  tree.secondary_domain;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_RPAR)
               ga_throw_error(expr, pos-1, "Missing a parenthesis after "
                              "Secondary_domain arguments.");
@@ -2068,18 +2119,18 @@ namespace getfem {
           {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_XFEM_PLUS;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1,
                              "Missing Xfem_plus arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "The argument of Xfem_plus should be a "
                              "variable or a test function.");
-            tree.current_node->name = std::string(&((*expr)[token_pos]),
+            tree.current_node->name = std::string(&(expr->text[token_pos]),
                                                   token_length);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_RPAR)
               ga_throw_error(expr, pos-1, "Missing a parenthesis after "
                              "Xfem_plus argument.");
@@ -2091,18 +2142,18 @@ namespace getfem {
           {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_XFEM_MINUS;
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1,
                              "Missing Xfem_minus arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos,
                              "The argument of Xfem_minus should be a "
                              "variable or a test function.");
-            tree.current_node->name = std::string(&((*expr)[token_pos]),
+            tree.current_node->name = std::string(&(expr->text[token_pos]),
                                                   token_length);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_RPAR)
               ga_throw_error(expr, pos-1, "Missing a parenthesis after "
                              "Xfem_minus argument.");
@@ -2115,16 +2166,16 @@ namespace getfem {
             tree.add_scalar(scalar_type(0), token_pos, expr);
             tree.current_node->node_type = GA_NODE_INTERPOLATE_FILTER;
             tree.current_node->nbc1 = size_type(-1);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_LPAR)
               ga_throw_error(expr, pos-1, "Missing interpolate arguments.");
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_NAME)
               ga_throw_error(expr, pos, "First argument of Interpolate_filter "
                              "should be a transformation name.");
             tree.current_node->interpolate_name
-              = std::string(&((*expr)[token_pos]), token_length);
-            t_type = ga_get_token(*expr, pos, token_pos, token_length);
+              = std::string(&(expr->text[token_pos]), token_length);
+            t_type = ga_get_token(expr->text, pos, token_pos, token_length);
             if (t_type != GA_COMMA)
               ga_throw_error(expr, pos,
                              "Bad format for Interpolate_filter arguments.");
@@ -2380,7 +2431,7 @@ namespace getfem {
     GA_TOKEN_TYPE t = ga_get_token(expr, pos, token_pos, token_length);
     if (t == GA_END) return;
     pos = 0;
-    pstring nexpr(new std::string(expr));
+    pstring nexpr = std::make_shared<ga_expression_text>(expr);
 
     t = ga_read_term(nexpr, pos, tree, macro_dict);
     if (tree.root) ga_expand_macro(tree, tree.root, macro_dict);

@@ -482,3 +482,12 @@ except Exception as e:
   if lines[-3:-1] != ["Grad_w:Grad_Test_w + Test_w", "-------------------^"] \
      or "different sizes" not in lines[-1]:
     print("Wrong error message: %s" % e.args[0]); exit(1)
+md.add_macro('Sym_of(v)', 'Sym(v)')
+try:
+  gf.asm('generic', mim, 0, "1 + Sym_of(w)", -1, md)
+  print("No error for a wrong macro call"); exit(1)
+except Exception as e:
+  lines = e.args[0].splitlines()
+  if lines[-6:-1] != ["1 + Sym_of(w)", "----^", "in the expansion of the macro:",
+                      "Def Sym_of(v):=Sym(v)", "---------------^"]:
+    print("Wrong error message: %s" % e.args[0]); exit(1)

@@ -42,26 +42,28 @@ namespace getfem {
       ("neighbor_element", interpolate_transformation_neighbor_instance());
 
     ga_tree tree1;
-    pstring s1 = std::make_shared<std::string>("Hess_u");
-    tree1.add_name(s1->c_str(), 6, 0, s1);
+    pstring s1 = std::make_shared<ga_expression_text>("Hess_u");
+    tree1.add_name(s1->text.c_str(), 6, 0, s1);
     tree1.root->name = "u";
     tree1.root->op_type = GA_NAME;
     tree1.root->node_type = GA_NODE_MACRO_PARAM;
     tree1.root->nbc1 = 0;
-    tree1.root->nbc2 = ga_parse_prefix_operator(*s1);
-    tree1.root->nbc3 = ga_parse_prefix_test(*s1);
+    std::string n1 = s1->text;
+    tree1.root->nbc2 = ga_parse_prefix_operator(n1);
+    tree1.root->nbc3 = ga_parse_prefix_test(n1);
     ga_macro gam1("Hess", tree1, 1);
     macro_dict.add_macro(gam1);
 
     ga_tree tree2;
-    pstring s2 = std::make_shared<std::string>("Div_u");
-    tree2.add_name(s2->c_str(), 5, 0, s2);
+    pstring s2 = std::make_shared<ga_expression_text>("Div_u");
+    tree2.add_name(s2->text.c_str(), 5, 0, s2);
     tree2.root->name = "u";
     tree2.root->op_type = GA_NAME;
     tree2.root->node_type = GA_NODE_MACRO_PARAM;
     tree2.root->nbc1 = 0;
-    tree2.root->nbc2 = ga_parse_prefix_operator(*s2);
-    tree2.root->nbc3 = ga_parse_prefix_test(*s2);
+    std::string n2 = s2->text;
+    tree2.root->nbc2 = ga_parse_prefix_operator(n2);
+    tree2.root->nbc3 = ga_parse_prefix_test(n2);
     ga_macro gam2("Div", tree2, 1);
     macro_dict.add_macro(gam2);
   }

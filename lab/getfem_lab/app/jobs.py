@@ -346,8 +346,10 @@ class PostRunner(QObject):
         ok = code == 0
         lines = [x for x in (out if ok else err).strip().splitlines() if x.strip()]
         message = lines[-1] if lines else ""
-        # GetFEM writes the expression, a caret under the error, its message: that one
-        caret = next((k for k, x in enumerate(lines) if "^" in x and set(x.strip()) <= set("-^")), None)
+        # GetFEM writes the expression (and the macros it expands), a caret under
+        # the error, its message: that one
+        caret = max((k for k, x in enumerate(lines) if "^" in x and set(x.strip()) <= set("-^")),
+                    default=None)
         if not ok and caret is not None and caret + 1 < len(lines) - 1:
             message = f"{message.split(': (', 1)[0]}: {lines[caret + 1].strip()}"
         self.finished.emit(self._request, ok, message)

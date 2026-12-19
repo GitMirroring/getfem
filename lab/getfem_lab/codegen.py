@@ -3010,9 +3010,10 @@ def load(state):
 
 
 def failed(what, exc):
-    # a GWFL error gives the expression, a caret under the error, the message
+    # a GWFL error gives the expression and the macros it expands, each with a
+    # caret under the error, then the message
     lines = [l for l in str(exc).splitlines() if l.strip()]
-    k = next((k for k, l in enumerate(lines) if '^' in l and set(l.strip()) <= set('-^')), None)
+    k = max((k for k, l in enumerate(lines) if '^' in l and set(l.strip()) <= set('-^')), default=None)
     text = ' '.join(lines[k + 1:]) if k is not None and k + 1 < len(lines) else str(exc)
     sys.exit(f"{what}: {' '.join(text.split())}")
 

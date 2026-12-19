@@ -243,14 +243,16 @@ def explain(expr, error, text):
         lines = [l.rstrip() for l in error.splitlines() if l.strip()]
     where = ""
     col = None
-    i = next((k for k, l in enumerate(lines) if is_caret(l)), None)
-    if i is not None:
-        echoed = lines[i - 1].strip() if i > 0 else ""
-        if echoed == expr.strip():
-            col = lines[i].index("^")
-        elif echoed.startswith("Def ") and ":=" in echoed:
+    carets = [k for k, l in enumerate(lines) if is_caret(l)]
+    if carets:
+        # the expression of the user, then the macros it expands, if any
+        first, last = carets[0], carets[-1]
+        if first > 0 and lines[first - 1].strip() == expr.strip():
+            col = lines[first].index("^")
+        echoed = lines[last - 1].strip() if last > 0 else ""
+        if echoed.startswith("Def ") and ":=" in echoed:
             where = f"in the macro {echoed[4:echoed.index(':=')].strip()}: "
-        lines = lines[i + 1:]
+        lines = lines[last + 1:]
     msg = " ".join(l.strip() for l in lines).strip()
     if not msg and error:
         msg = error.split(" : ", 1)[-1].strip().splitlines()[-1].strip()
