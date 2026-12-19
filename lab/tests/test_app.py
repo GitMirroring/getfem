@@ -175,10 +175,22 @@ def test_main_with_splash_screen():
     def early():   # the main window waits for the start-up window
         hidden["main"] = [w.isVisible() for w in QApplication.instance().topLevelWidgets()
                           if isinstance(w, MainWindow) and w not in before]
+    def ready():   # shown, and the version of GetFEM known (slow machines: up to 60 s)
+        win = next((w for w in QApplication.instance().topLevelWidgets()
+                    if isinstance(w, MainWindow) and w not in before and w.isVisible()), None)
+        return win is not None and win.versions.version is not None
+
+    start = time.monotonic()
+
+    def wait():
+        if ready() or time.monotonic() - start > 60:
+            check()
+        else:
+            QTimer.singleShot(100, wait)
     QTimer.singleShot(1500, early)
-    QTimer.singleShot(4500, check)
+    QTimer.singleShot(3000, wait)
     assert A.main([str(EXAMPLES / "plate.gflab")]) == 0
-    assert True not in hidden["main"] and seen["splash"] == [False]   # closed after about 3 s
+    assert True not in hidden["main"] and seen["splash"] == [False]   # closed when the main window shows
     import getfem
     assert seen["version"] == getfem.util_version()
     assert seen["icon"] == [32, 64, 128, 256, 512]           # the icon of the application
