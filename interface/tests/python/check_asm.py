@@ -271,10 +271,14 @@ B = gf.asm('generic', mim, 2, "(v.Test2_v)*(v.Test_v)", -1, md).full()
 if (np.abs(A - B).max() > 1e-14 * np.abs(B).max()):
   print("Wrong assembly of a tensor product"); exit(1)
 
-# Predefined macros, with derivatives of any order
+# Predefined macros and norms, with derivatives of any order
 for s1, s2 in (("Norm_sqr(v)", "v.v"),
                ("Normalized(v).v", "sqrt(v.v)"),
-               ("Matrix_i2(Id(2)+Grad_w)", "Det(Id(2)+Grad_w)")):
+               ("Matrix_i2(Id(2)+Grad_w)", "Det(Id(2)+Grad_w)"),
+               ("Norm_sqr(Grad_w@v)", "(Grad_w:Grad_w)*(v.v)"),     # order 3
+               ("Norm(Grad_w@v)", "sqrt((Grad_w:Grad_w)*(v.v))"),
+               ("Normalized(Grad_w@v)(1,2,1)",
+                "Grad_w(1,2)*v(1)/sqrt((Grad_w:Grad_w)*(v.v))")):
   for order in (0, 1, 2):
     A = gf.asm('generic', mim, order, s1, -1, md)
     B = gf.asm('generic', mim, order, s2, -1, md)

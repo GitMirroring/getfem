@@ -553,6 +553,7 @@ namespace getfem {
     SPEC_OP.insert("Contract");
     SPEC_OP.insert("Diff");
     SPEC_OP.insert("Grad");
+    SPEC_OP.insert("Norm_sqr");
   }
 
 

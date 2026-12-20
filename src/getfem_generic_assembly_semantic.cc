@@ -1696,7 +1696,7 @@ namespace getfem {
           pnode->test_function_type = 0;
           break;
         }
-        if (!(name.compare("Grad"))) {
+        if (!(name.compare("Grad")) || !(name.compare("Norm_sqr"))) {
           pnode->test_function_type = 0;
           break;
         }
@@ -2068,6 +2068,30 @@ namespace getfem {
           child1 = pnode->children[1];
           tree.replace_node_by_child(pnode, 1);
           pnode = child1;
+        } else if (child0->name.compare("Norm_sqr") == 0) {
+          // Norm_sqr(v) is rewritten v*v, v.v, v:v or, for a tensor of
+          // order 3 or more, w.w with w = Reshape(v, size of v)
+          if (pnode->children.size() != 2)
+            ga_throw_error(pnode->expr, child0->pos,
+                           "Bad number of parameters for Norm_sqr");
+          size_type ord = child1->tensor_order();
+          tree.replace_node_by_child(pnode, 1);
+          pnode = child1;
+          if (ord > 2) {
+            size_type n = pnode->tensor_proper_size();
+            tree.insert_node(pnode, GA_NODE_PARAMS);
+            pnode = pnode->parent;
+            tree.add_child(pnode, GA_NODE_RESHAPE);
+            tree.add_child(pnode, GA_NODE_CONSTANT);
+            std::swap(pnode->children[0], pnode->children[1]);
+            pnode->children[2]->init_scalar_tensor(scalar_type(n));
+          }
+          tree.duplicate_with_operation(pnode, ord == 0 ? GA_MULT
+                                        : (ord == 2 ? GA_COLON : GA_DOT));
+          pnode = pnode->parent;
+          ga_node_analysis(tree, workspace, pnode, me, ref_elt_dim,
+                           eval_fixed_size, ignore_X, option);
+          return;
         } else
           ga_throw_error(pnode->expr, child0->pos, "Unknown special operator");
       }
@@ -2609,6 +2633,21 @@ namespace getfem {
 
       // Nonlinear operator call
       else if (child0->node_type == GA_NODE_OPERATOR) {
+
+        // Norm(v) of a tensor of order 3 or more: Norm(Reshape(v, size of v))
+        if (child0->name.compare("Norm") == 0 && !(child0->der1)
+            && pnode->children.size() == 2 && child1->tensor_order() > 2) {
+          size_type n = child1->tensor_proper_size();
+          tree.insert_node(child1, GA_NODE_PARAMS);
+          pga_tree_node pr = child1->parent;
+          tree.add_child(pr, GA_NODE_RESHAPE);
+          tree.add_child(pr, GA_NODE_CONSTANT);
+          std::swap(pr->children[0], pr->children[1]);
+          pr->children[2]->init_scalar_tensor(scalar_type(n));
+          ga_node_analysis(tree, workspace, pr, me, ref_elt_dim,
+                           eval_fixed_size, ignore_X, option);
+          child1 = pnode->children[1];
+        }
 
         for (size_type i = 1; i < pnode->children.size(); ++i)
           ga_valid_operand(pnode->children[i]);

@@ -1613,8 +1613,7 @@ namespace getfem {
     d.predefined = true;
     d.add_macro(prefix_macro("Hess"));
     d.add_macro(prefix_macro("Div"));
-    d.add_macro("Norm_sqr(v)", "v:v");
-    d.add_macro("Normalized_reg(v, eps)", "v/sqrt(v:v + sqr(eps))");
+    d.add_macro("Normalized_reg(v, eps)", "v/sqrt(Norm_sqr(v) + sqr(eps))");
     d.add_macro("Normalized(v)", "Normalized_reg(v, 1E-25)");
     d.add_macro("Matrix_i2(M)", "(sqr(Trace(M)) - Trace(M*M))/2");
     d.add_macro("Matrix_j1(M)", "Trace(M)*pow(Det(M), -1/3)");
